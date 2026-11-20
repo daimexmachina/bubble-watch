@@ -35,3 +35,7 @@
 # push for absolute home paths, a lat/long pair and a token-like string, all of it inside scraped content.
 # The guard was right. The raw dumps should never have been stageable.
 .hermes/recon/
+
+# Python bytecode from scripts/ (added 2026-11-19)
+__pycache__/
+*.pyc
