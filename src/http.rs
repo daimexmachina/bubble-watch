@@ -35,6 +35,10 @@ pub struct Fetcher {
     /// dead waiting and the tool appears to hang. An optional source must never
     /// be able to stall the run.
     dead_hosts: RefCell<std::collections::HashSet<String>>,
+    /// Exhausted queries per host this run, gating when `dead_hosts` may open.
+    ///
+    /// See `BREAKER_TRIP_AFTER` for why one failure must not be enough.
+    host_failures: RefCell<std::collections::HashMap<String, u32>>,
     /// Total time this run has spent sleeping off HTTP 429s.
     ///
     /// Bounded, and the bound is the point. On 2026-10-16 a single starved source stretched a run to
@@ -61,6 +65,20 @@ pub struct Fetcher {
 /// a throttled source is not it. Two backoffs are enough to clear the short-window case; past that the
 /// window is long enough that waiting is the wrong strategy and the stale cache is the right one.
 pub const MAX_BACKOFF_PER_RUN: Duration = Duration::from_secs(120);
+
+/// How many queries a host may exhaust before the breaker opens for it.
+///
+/// WHY NOT ONE (fixed 2026-11-19). It was one, and a single transient HTTP 500
+/// from `efts.sec.gov` on one query (AAPL x NVIDIA) opened the breaker for the
+/// WHOLE host, so every later full-text query in that run was skipped with
+/// "circuit breaker open" — including all of ORCL's, which carry the reading
+/// queue's refutation control. The candidate corpus collapsed 67 → 9 edges and
+/// the Jev control failed on six nights, reported as "incomplete control"
+/// rather than as one flaky endpoint. Three stays bounded: a genuinely dead
+/// host costs at most three exhausted queries (each already retried internally)
+/// before every further request fails fast, which is the property the breaker
+/// exists to preserve.
+pub const BREAKER_TRIP_AFTER: u32 = 3;
 
 /// Query parameters whose VALUES must never be logged or embedded in output.
 /// An API key in a URL is the classic leak path: it lands in request logs,
@@ -176,6 +194,7 @@ impl Fetcher {
             offline,
             cache_dir,
             dead_hosts: RefCell::new(std::collections::HashSet::new()),
+            host_failures: RefCell::new(std::collections::HashMap::new()),
             backoff_spent: Cell::new(Duration::ZERO),
             courtlistener_token: std::env::var("COURTLISTENER_TOKEN")
                 .ok()
@@ -461,6 +480,10 @@ impl Fetcher {
                     self.log
                         .borrow_mut()
                         .push(format!("OK({}) {}", attempt, redact_url(url)));
+                    // A host that answers again is not a dead host: clear its failure
+                    // count so the breaker counts CONSECUTIVE exhausted queries, not a
+                    // cumulative total from earlier in the run.
+                    self.host_failures.borrow_mut().remove(&host);
                     return Ok(body);
                 }
                 Err(ureq::Error::Status(404, _)) => {
@@ -555,9 +578,22 @@ impl Fetcher {
             }
         }
 
-        // Exhausted: trip the breaker for this host so sibling requests to the
-        // same source fail immediately.
-        self.dead_hosts.borrow_mut().insert(host);
+        // Exhausted. Count it against the host, and open the breaker only once the
+        // host has burned BREAKER_TRIP_AFTER queries: one flaky endpoint must not
+        // condemn every remaining query to the same source.
+        let failures = {
+            let mut counts = self.host_failures.borrow_mut();
+            let c = counts.entry(host.clone()).or_insert(0);
+            *c += 1;
+            *c
+        };
+        if failures >= BREAKER_TRIP_AFTER {
+            self.dead_hosts.borrow_mut().insert(host.clone());
+            self.log.borrow_mut().push(format!(
+                "BREAKER opened for {} after {} exhausted queries this run",
+                host, failures
+            ));
+        }
         Err(FetchError::Unavailable(last_err))
     }
 }

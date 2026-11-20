@@ -230,6 +230,60 @@ KNOWN_TRUE = KNOWN_READ_TOOL | KNOWN_TRUE_LAB
 KNOWN_ANSWERED = KNOWN_TRUE | KNOWN_REFUTED
 
 
+# ---------------------------------------------------- pinned control passages ----
+# A control that depends on tonight's network is not a control.
+#
+# Until 2026-11-19 the controls were read out of the live scan, so an upstream failure
+# removed them from the corpus and the gate reported "incomplete control" — a FAILED
+# validation caused by EDGAR, not by the model. On 2026-11-19 one HTTP 500 was enough:
+# the host circuit breaker opened, all of ORCL's queries were skipped, and the refutation
+# control never entered the corpus (9 edges judged instead of 67, six failed nights).
+#
+# These passages were extracted once from primary filings a human had already read
+# (`scripts/pin_control_passages.py`, which also records provenance and the window the
+# cached responses were written with). They do not change between runs, so the control
+# can be evaluated whatever the scan managed to fetch. Scan coverage is reported
+# separately, where it belongs — as coverage, not as validation.
+CONTROL_PASSAGES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                     "control_passages.json")
+
+
+def load_pinned_controls() -> list:
+    """Pinned control passages, or [] when the file is absent (control then degrades to
+    the old scan-only behaviour rather than crashing the run)."""
+    try:
+        with open(CONTROL_PASSAGES_FILE, encoding="utf-8") as fh:
+            return json.load(fh).get("controls") or []
+    except (OSError, ValueError):
+        return []
+
+
+def judge_pinned(pinned: list, key: str, questions: dict) -> list:
+    """Score pinned control passages with the SAME question set as the queue.
+
+    Never silently skipped: an unjudgeable control prints why and stays absent, which
+    leaves the run reporting an incomplete control rather than a false pass.
+    """
+    out = []
+    for c in pinned:
+        try:
+            ans = jev_call({"filer": c["filer"], "counterparty": c["counterparty"],
+                            "passage": c["passage"]}, questions, key)["answers"]
+            fin = ans["looks_like_financing"]["noul"]
+            worth = ans["worth_human_read"]["noul"]
+        except (RuntimeError, KeyError, ValueError) as e:
+            print(f"  pinned control {c['filer']} x {c['counterparty']}: UNJUDGED ({e})")
+            continue
+        out.append({
+            "filer": c["filer"], "counterparty": c["counterparty"], "hits": 0,
+            "form": c.get("form"), "filing_date": c.get("filing_date"),
+            "url": c.get("url"), "financing_p": fin, "worth_read_p": worth,
+            "kind_diagnostic_do_not_record": None, "kind_conf_diagnostic": None,
+            "mode": "jev", "source": "pinned-control",
+        })
+    return out
+
+
 # --------------------------------------------------------------- EDGAR plumbing ----
 UA = "bubble-watch/0.1 (research; contact: research@example.invalid)"
 PAUSE = 0.25
@@ -581,7 +635,19 @@ def main() -> None:
     ap.add_argument("--no-jev", action="store_true",
                     help="skip the model entirely and rank by mention count (pre-Jev "
                          "behaviour); also what the run does automatically if Jev is down")
+    ap.add_argument("--no-kind", action="store_true",
+                    help="omit the mention_kind question (a third of the request payload). "
+                         "That label is diagnostic-only and measured unusable as a finding "
+                         "(mean confidence 0.71, as low as 0.22), so it is only worth sending "
+                         "when you intend to read the CSV. Re-run the control when toggling.")
     args = ap.parse_args()
+
+    # The question set is the measured artifact (see the note above QUESTIONS): every
+    # string here is byte-identical to the validated lab definition. --no-kind removes
+    # one whole question, which changes the request, so it must be re-validated against
+    # the control before it becomes the default.
+    questions = ({k: v for k, v in QUESTIONS.items() if k != "mention_kind"}
+                 if args.no_kind else QUESTIONS)
 
     key = load_key()
     if not key and not args.no_jev:
@@ -687,7 +753,7 @@ def main() -> None:
         if use_jev:
             try:
                 ans = jev_call({"filer": filer, "counterparty": cp, "passage": passage},
-                               QUESTIONS, key)["answers"]
+                               questions, key)["answers"]
             except Exception as exc:  # noqa: BLE001
                 # A per-edge failure is NOT fatal: this edge falls back and the run keeps
                 # going. Aborting here was the original defect -- one flaky call threw away
@@ -697,12 +763,13 @@ def main() -> None:
                       f"({type(exc).__name__}) -> mention-count fallback", file=sys.stderr)
 
         if ans is not None:
+            kind = ans.get("mention_kind") or {}
             row.update({
                 "financing_p": ans["looks_like_financing"]["noul"],
                 "worth_read_p": ans["worth_human_read"]["noul"],
                 # Retained in the CSV for diagnosis ONLY. Never published, never a finding.
-                "kind_diagnostic_do_not_record": ans["mention_kind"]["choice"],
-                "kind_conf_diagnostic": ans["mention_kind"]["confidence"],
+                "kind_diagnostic_do_not_record": kind.get("choice"),
+                "kind_conf_diagnostic": kind.get("confidence"),
                 "mode": "jev",
             })
             print(f"[{i}/{len(sample)}] {filer} x {cp}: financing={row['financing_p']:.2f} "
@@ -775,21 +842,37 @@ def main() -> None:
     # degraded run must not report FAIL (it was never validated) and must not trip
     # --strict: the unit would go red for an outage that is already reported as degraded.
     failed = False
+    control_rows = list(rows)
+    pinned_used = 0
     if mode == "fallback":
         print("\n=== CONTROL ===\n  not applicable: this run used the mention-count "
               "fallback, so there is no Jev ranking to validate.")
     else:
+        # The scan can miss a control edge (one upstream 500 was enough to drop
+        # ORCL x OpenAI and fail this gate for six nights). Judge the pinned passage
+        # instead so the control is still evaluated, and say which route was used.
+        present = {(r["filer"], r["counterparty"]) for r in rows}
+        missing = [c for c in load_pinned_controls()
+                   if (c["filer"], c["counterparty"]) not in present]
+        if missing and key:
+            print(f"\n  {len(missing)} control edge(s) absent from the scan; judging the "
+                  f"pinned passage(s) so the control is still evaluated.")
+            pinned_rows = judge_pinned(missing, key, questions)
+            pinned_used = len(pinned_rows)
+            control_rows.extend(pinned_rows)
         print("\n=== CONTROL (truth established by a human reading the filing) ===")
-        for r in rows:
+        for r in control_rows:
             pair = (r["filer"], r["counterparty"])
+            where = ("pinned" if r.get("source") == "pinned-control"
+                     else f"rank {rows.index(r) + 1}/{len(rows)}")
             if pair in KNOWN_TRUE:
                 print(f"  real      {r['filer']} x {r['counterparty']:<10} "
-                      f"financing={fmt_p(r['financing_p'])}  rank {rows.index(r) + 1}/{len(rows)}")
+                      f"financing={fmt_p(r['financing_p'])}  {where}")
             elif pair in KNOWN_REFUTED:
                 print(f"  REFUTED   {r['filer']} x {r['counterparty']:<10} "
-                      f"financing={fmt_p(r['financing_p'])}  rank {rows.index(r) + 1}/{len(rows)}")
-    reals = [r for r in rows if (r["filer"], r["counterparty"]) in KNOWN_TRUE]
-    refs = [r for r in rows if (r["filer"], r["counterparty"]) in KNOWN_REFUTED]
+                      f"financing={fmt_p(r['financing_p'])}  {where}")
+    reals = [r for r in control_rows if (r["filer"], r["counterparty"]) in KNOWN_TRUE]
+    refs = [r for r in control_rows if (r["filer"], r["counterparty"]) in KNOWN_REFUTED]
     if mode != "fallback":
         if reals and refs and all(r["financing_p"] is not None for r in reals + refs):
             worst_real = min(r["financing_p"] for r in reals)
@@ -838,6 +921,7 @@ def main() -> None:
                        sum(1 for r in out_queue
                            if (r["filer"], r["counterparty"]) not in (already_read | KNOWN_REFUTED)),
                        "control_ok": (not failed) and mode == "jev",
+                       "control_pinned_used": pinned_used,
                        "queue": out_queue,
                        "all": rows, "scan_silent": meta.get("silent"),
                        "scan_errors": meta.get("errors")}, fh, indent=2)
