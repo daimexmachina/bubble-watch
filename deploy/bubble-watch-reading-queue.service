@@ -1,0 +1,31 @@
+[Unit]
+Description=bubble-watch circular-financing reading queue (Jev-ranked)
+Documentation=file:/home/daim/workspace/bubble-watch/README.md
+After=network-online.target bubble-watch-refresh.service
+Wants=network-online.target
+# Run after the daily refresh rather than alongside it: both fetch from EDGAR, and this
+# host is a Raspberry Pi with thermal headroom to protect.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/daim/workspace/bubble-watch
+# --strict makes a failed control a FAILED UNIT rather than a quiet queue nobody should
+# trust. The queue is a reading order for a human; shipping one built on a broken control
+# is worse than shipping none, so this is deliberately a hard failure.
+#
+# --no-kind drops the mention_kind question, which is a diagnostic-only field the lab
+# measured unusable as a finding (mean confidence 0.71, as low as 0.22). It is 897 of the
+# 1509 bytes of question payload — 59%. Re-validated against the 14 pinned controls before
+# switching: separation +0.45 with it, +0.48 without. Re-run the control when toggling.
+ExecStart=/usr/bin/python3 /home/daim/workspace/bubble-watch/scripts/reading_queue.py --strict --no-kind --out /home/daim/workspace/bubble-watch/site
+# A live scan is ~60 EDGAR queries plus the filings behind each new edge, rate-limited to
+# ~10 req/s. Measured 2026-11-19 with the circuit breaker fixed: 67 edges, 0 errors, ~10 min
+# cold. The old 14s/3min figures were short-circuited runs caused by the breaker, not a
+# healthy baseline.
+TimeoutStartSec=1800
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

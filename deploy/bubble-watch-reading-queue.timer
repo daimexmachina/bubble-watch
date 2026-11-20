@@ -1,0 +1,15 @@
+[Unit]
+Description=bubble-watch reading queue timer
+Documentation=file:/home/daim/workspace/bubble-watch/README.md
+
+[Timer]
+# 14:15 local: after the 13:30 refresh (which itself carries up to a 5-minute random
+# delay), so the two EDGAR-heavy jobs do not overlap, and after the US market close so the
+# day's filings are settled.
+OnCalendar=*-*-* 14:15:00
+# If the host was off at 14:15, run after boot rather than skipping the day.
+Persistent=true
+RandomizedDelaySec=300
+
+[Install]
+WantedBy=timers.target
