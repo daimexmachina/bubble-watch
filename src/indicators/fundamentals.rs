@@ -2162,6 +2162,175 @@ impl Indicator for InferenceDemand {
     }
 }
 
+/// Hourly GPU rental price — the earning power of the asset the buildout is financed
+/// against, which no other channel in this model reads.
+///
+/// ## Why this exists, in the model's own terms
+///
+/// The strain channels can see that spending outruns cash flow. They cannot see the
+/// price at which the financed asset actually earns. That price is the GPU's hourly
+/// rent, and it is the one series that can fall while the equity complex is still
+/// calm, because the transmission runs through neocloud cash flow and residual values
+/// rather than through the index. Ornn's own note makes the arithmetic concrete: at
+/// prevailing rents a B200 covers its purchase price in about nine months *excluding
+/// operating and financing costs*, which is what makes the debt financeable — and what
+/// stops being true when the rent falls.
+///
+/// ## Direction, and why it is ASYMMETRIC rather than one-sided
+///
+/// A fall in rent is the realisation this channel exists to catch: the asset earns
+/// less than the debt raised against it assumed. A rise is the counter-evidence — the
+/// asset earns MORE — so it must not read as stress, or this channel would repeat in
+/// reverse the defect that made the three pricing channels read SAFER through the
+/// October-November 2026 rout.
+///
+/// But flat-and-rising is not automatically safe either, so the scale has a second,
+/// shallower arm: a rental price that doubles in a month is scarcity pricing, which is
+/// a cost squeeze on the buyers and a froth signal in its own right. The anchors
+/// therefore rise steeply on the downside, sit near the floor around flat, and climb
+/// slowly on extreme upside. That shape is a judgement and it is stated as one.
+///
+/// ## Two chips, and the WORST of them
+///
+/// B200 is the current generation and the one the market watches; H100 SXM prices the
+/// installed base and therefore the residual value of everything already bought. The
+/// scored quantity is the WORST 30-day change across the two, not the mean — a mean
+/// averages one collapse against one quiet chip and loses it, which is the defect this
+/// panel already records elsewhere.
+///
+/// ## Bounds, all of them stated on the reading
+///
+/// * The free index history is **90 days** (`access: public-3mo`), so this cannot see
+///   a full deflation cycle and the deep end of the scale rests on stated reference
+///   points rather than on measured observations.
+/// * The index is **one vendor's** average of transacted NEOCLOUD spot rentals.
+///   Hyperscalers sell mostly on long-term contracts and are largely absent, and on
+///   2026-12-03 the vendors disagreed materially on the level (Ornn $8.92/hr for B200
+///   against SemiAnalysis $6.62 and S&P Platts $8.24), so the LEVEL is vendor-dependent
+///   even where the direction is not.
+/// * A rental price is partly **administered** while a supplier is underwriting its
+///   customers: Nvidia disclosed $118B of maximum exposure under guarantees and $32B
+///   of capacity purchase commitments, and those backstops are a buyer of last resort
+///   for exactly this price. A supported price is a weaker signal than a clearing one.
+pub struct GpuRents;
+
+impl Indicator for GpuRents {
+    fn id(&self) -> &'static str {
+        "gpu_rents"
+    }
+
+    fn evaluate(&self, ctx: &Ctx) -> Reading {
+        let ic = match ctx.cfg.indicator(self.id()) {
+            Some(c) => c,
+            None => {
+                return Reading::Unavailable {
+                    reason: "not configured".into(),
+                }
+            }
+        };
+        if ic.weight <= 0.0 {
+            return Reading::Unavailable {
+                reason: "gpu_rents is configured at weight 0".into(),
+            };
+        }
+
+        let mut chips: Vec<(&str, crate::sources::ornn::RentStats)> = Vec::new();
+        for (name, series) in [
+            ("B200", &ctx.obs.ornn_b200),
+            ("H100 SXM", &ctx.obs.ornn_h100),
+        ] {
+            if let Some(s) = crate::sources::ornn::stats(series) {
+                chips.push((name, s));
+            }
+        }
+        if chips.is_empty() {
+            return Reading::Unavailable {
+                reason: "no GPU rental index history was retrieved for either chip, so the \
+                         rental price is unmeasured rather than flat"
+                    .into(),
+            };
+        }
+
+        // The scored quantity: the WORST 30-day change across the chips that have one.
+        // A chip whose window is too short contributes nothing rather than a zero.
+        let scored = chips
+            .iter()
+            .filter_map(|(name, s)| s.change_30d.map(|c| (*name, c, s)))
+            .min_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        let Some((worst_name, worst_change, worst)) = scored else {
+            return Reading::Unavailable {
+                reason: format!(
+                    "the rental series hold {} day(s), which is fewer than the {} a 30-day \
+                     change needs — a shorter window would report noise as a turn",
+                    chips.iter().map(|(_, s)| s.days).max().unwrap_or(0),
+                    crate::sources::ornn::MIN_DAYS_FOR_30D
+                ),
+            };
+        };
+
+        let stress = crate::score::interpolate(worst_change, &ic.anchors);
+
+        let per_chip: Vec<String> = chips
+            .iter()
+            .map(|(name, s)| {
+                format!(
+                    "{}: ${:.2}/hr on {} (30d {:+.1}%, 7d {}, {:+.1}% below its {:.2} peak on {})",
+                    name,
+                    s.last,
+                    s.as_of,
+                    s.change_30d.unwrap_or(f64::NAN),
+                    s.change_7d
+                        .map(|c| format!("{c:+.1}%"))
+                        .unwrap_or_else(|| "n/a".into()),
+                    s.decline_from_peak_pct,
+                    s.peak,
+                    s.peak_date
+                )
+            })
+            .collect();
+
+        Reading::Scored {
+            stress,
+            value: worst_change,
+            unit: format!(
+                "pct change in hourly GPU rent over the trailing 30 days (worst of {} chip(s))",
+                chips.len()
+            ),
+            detail: format!(
+                "Worst chip {} at {:+.1}% over 30 days; {}. That is the WORST 30-day move, because \
+                 a mean would average one collapse against a quiet chip. Rental price is the \
+                 earning power of the asset the buildout is financed against, so a FALL is the \
+                 realisation this channel exists to catch: at prevailing rents a B200 covers its \
+                 purchase price in about nine months before operating and financing costs, and \
+                 that arithmetic is what makes the debt serviceable. A RISE is counter-evidence \
+                 and is scored near the floor rather than treated as safety; only an extreme \
+                 spike is penalised, as scarcity pricing that squeezes buyers. The rise arm is a \
+                 stated judgement, not a gated finding. LIMITS: the free history is 90 days, so a \
+                 full deflation cycle is outside the window and the deep end of the scale rests \
+                 on stated reference points; this is ONE VENDOR's average of NEOCLOUD spot rents, \
+                 and on 2026-12-03 the vendors disagreed by a third on the level (Ornn $8.92/hr \
+                 against SemiAnalysis $6.62 and S&P Platts $8.24); and the price is partly \
+                 ADMINISTERED while Nvidia's $118B of guarantees and $32B of capacity \
+                 commitments stand behind it as buyer of last resort, which makes a supported \
+                 price a weaker signal than a clearing one.",
+                worst_name,
+                worst_change,
+                per_chip.join("; ")
+            ),
+            provenance: ctx
+                .obs
+                .ornn_provenance
+                .clone()
+                .unwrap_or(crate::model::Provenance {
+                    source: "ornn".into(),
+                    endpoint: crate::sources::ornn::B200_HISTORY.into(),
+                    as_of: worst.as_of.clone(),
+                    retrieved_at: ctx.obs.retrieved_at.clone(),
+                }),
+        }
+    }
+}
+
 /// The lag, in weeks, at which the indicator is CALIBRATED.
 ///
 /// ## Why a quarter and not a year
@@ -5570,8 +5739,14 @@ mod tests {
         let cfg = shipped();
         let flat = union_obs(&[0.0; 24], &[0.0; 24]);
         let melt = union_obs(&[5.0; 24], &[5.0; 24]);
-        let s_flat = stress_of(&CohortVelocity.evaluate(&Ctx { obs: &flat, cfg: &cfg }));
-        let s_melt = stress_of(&CohortVelocity.evaluate(&Ctx { obs: &melt, cfg: &cfg }));
+        let s_flat = stress_of(&CohortVelocity.evaluate(&Ctx {
+            obs: &flat,
+            cfg: &cfg,
+        }));
+        let s_melt = stress_of(&CohortVelocity.evaluate(&Ctx {
+            obs: &melt,
+            cfg: &cfg,
+        }));
         assert!(
             s_melt > 50.0,
             "a day when all 24 names rose 5% must not read as calm, got {s_melt}"
@@ -5579,6 +5754,155 @@ mod tests {
         assert!(
             s_melt > s_flat + 40.0,
             "a 5% melt-up ({s_melt}) and a flat day ({s_flat}) must be told apart"
+        );
+    }
+
+    // ---- gpu_rents -------------------------------------------------------
+
+    /// A 61-day rental series: flat at `base`, with the final settle at `last`.
+    /// 61 points is the minimum that supports a 30-day comparison in the shipped
+    /// indicator (MIN_DAYS_FOR_30D + the last point).
+    fn rents_series(base: f64, last: f64) -> Vec<crate::sources::ornn::RentPoint> {
+        let mut pts: Vec<_> = (0..60)
+            .map(|i| crate::sources::ornn::RentPoint {
+                date: format!("2026-{:02}-{:02}", (i / 28) + 9, (i % 28) + 1),
+                usd_per_gpu_hour: base,
+            })
+            .collect();
+        pts.push(crate::sources::ornn::RentPoint {
+            date: "2026-11-20".into(),
+            usd_per_gpu_hour: last,
+        });
+        pts
+    }
+
+    fn obs_with_rents(
+        b200: Vec<crate::sources::ornn::RentPoint>,
+        h100: Vec<crate::sources::ornn::RentPoint>,
+    ) -> Observations {
+        let mut obs = Observations::default();
+        obs.ornn_b200 = b200;
+        obs.ornn_h100 = h100;
+        obs
+    }
+
+    #[test]
+    fn the_gpu_rent_channel_responds_to_a_fall_and_not_merely_carries_a_value() {
+        // THE GUARD THE CHANNEL EXISTS FOR. A test on the VALUE would pass even with a hard-coded
+        // stress, which is exactly how a promoted channel once contributed nothing while looking
+        // right. This asserts stress RESPONDS: a 40% fall must read deep, and must sit well above a
+        // 5% wobble.
+        let cfg = shipped();
+        let shallow = obs_with_rents(rents_series(10.0, 9.5), rents_series(3.0, 2.95));
+        let deep = obs_with_rents(rents_series(10.0, 6.0), rents_series(3.0, 1.9));
+        let s_shallow = stress_of(&GpuRents.evaluate(&Ctx {
+            obs: &shallow,
+            cfg: &cfg,
+        }));
+        let s_deep = stress_of(&GpuRents.evaluate(&Ctx {
+            obs: &deep,
+            cfg: &cfg,
+        }));
+        assert!(
+            s_deep > 50.0,
+            "a 40% fall in hourly rent must read as a realisation, got {s_deep}"
+        );
+        assert!(
+            s_deep > s_shallow + 20.0,
+            "a 40% fall ({s_deep}) and a 5% wobble ({s_shallow}) must be told apart"
+        );
+    }
+
+    #[test]
+    fn a_rising_rent_is_counter_evidence_but_extreme_scarcity_is_not_calm() {
+        // THE ASYMMETRY, ASSERTED. Rising rent means the asset earns MORE, so it must read near the
+        // floor — otherwise this channel repeats in reverse the defect that made the pricing
+        // channels read SAFER as the bubble deflated. But a doubling of rent in a month is a squeeze
+        // on buyers, so the scale must still climb on that side.
+        let cfg = shipped();
+        let firming = obs_with_rents(rents_series(10.0, 12.0), rents_series(3.0, 3.6));
+        let squeeze = obs_with_rents(rents_series(10.0, 25.0), rents_series(3.0, 7.5));
+        let s_firming = stress_of(&GpuRents.evaluate(&Ctx {
+            obs: &firming,
+            cfg: &cfg,
+        }));
+        let s_squeeze = stress_of(&GpuRents.evaluate(&Ctx {
+            obs: &squeeze,
+            cfg: &cfg,
+        }));
+        assert!(
+            s_firming < 20.0,
+            "a 20% rise is counter-evidence and must read near the floor, got {s_firming}"
+        );
+        assert!(
+            s_squeeze > s_firming + 10.0,
+            "a 150% spike ({s_squeeze}) must outrank a 20% rise ({s_firming})"
+        );
+        assert!(
+            s_squeeze < 50.0,
+            "scarcity pricing is not a deflation, and must not read like one: got {s_squeeze}"
+        );
+    }
+
+    #[test]
+    fn the_worst_chip_drives_the_reading_not_the_mean() {
+        // THE DEFECT THIS AVOIDS: a mean averages one chip's collapse against the other's calm and
+        // loses it. Here H100 has collapsed and B200 has risen; the reading must follow H100.
+        let cfg = shipped();
+        let split = obs_with_rents(rents_series(10.0, 12.0), rents_series(3.0, 1.8));
+        let both_calm = obs_with_rents(rents_series(10.0, 10.5), rents_series(3.0, 3.15));
+        let s_split = stress_of(&GpuRents.evaluate(&Ctx {
+            obs: &split,
+            cfg: &cfg,
+        }));
+        let s_calm = stress_of(&GpuRents.evaluate(&Ctx {
+            obs: &both_calm,
+            cfg: &cfg,
+        }));
+        assert!(
+            s_split > s_calm + 20.0,
+            "a 40% fall on one chip ({s_split}) must not be averaged away by a rising chip ({s_calm})"
+        );
+    }
+
+    #[test]
+    fn an_absent_rent_series_is_unavailable_rather_than_calm() {
+        // A GAP IS NOT A ZERO. No series must report unmeasured, never a low stress.
+        let cfg = shipped();
+        let obs = Observations::default();
+        let r = GpuRents.evaluate(&Ctx {
+            obs: &obs,
+            cfg: &cfg,
+        });
+        assert!(!r.is_available(), "must not score an unmeasured rent");
+        match r {
+            Reading::Unavailable { reason } => assert!(
+                reason.contains("unmeasured"),
+                "the gap must say it is unmeasured: {reason}"
+            ),
+            _ => panic!("expected Unavailable"),
+        }
+    }
+
+    #[test]
+    fn a_window_too_short_for_30_days_is_unavailable_rather_than_a_turn() {
+        // A 10-day series has no 30-day comparison. Reporting the 7-day move as if it were the scored
+        // quantity would call noise a turn.
+        let cfg = shipped();
+        let short: Vec<_> = (0..10)
+            .map(|i| crate::sources::ornn::RentPoint {
+                date: format!("2026-11-{:02}", i + 1),
+                usd_per_gpu_hour: 9.0 - i as f64,
+            })
+            .collect();
+        let obs = obs_with_rents(short.clone(), short);
+        let r = GpuRents.evaluate(&Ctx {
+            obs: &obs,
+            cfg: &cfg,
+        });
+        assert!(
+            !r.is_available(),
+            "must refuse a 30-day claim on a 10-day window"
         );
     }
 }

@@ -1303,10 +1303,7 @@ fn the_report_publishes_the_span_the_composite_can_occupy() {
         return;
     };
     let c = cfg();
-    let ctx = Ctx {
-        obs: &obs,
-        cfg: &c,
-    };
+    let ctx = Ctx { obs: &obs, cfg: &c };
     let readings = indicators::evaluate_all(&ctx);
     let r = bubble_watch::report::build(readings, &obs, &c, "2026-11-05T12:00:00Z");
 
@@ -1318,10 +1315,7 @@ fn the_report_publishes_the_span_the_composite_can_occupy() {
         a.low > 0.0 && a.high < 100.0,
         "the band must be the real one, not the nominal 0-100: {a:?}"
     );
-    assert!(
-        a.low < a.high,
-        "the band must be an interval, got {a:?}"
-    );
+    assert!(a.low < a.high, "the band must be an interval, got {a:?}");
     assert!(
         (0.0..=100.0).contains(&a.position_pct),
         "position must be a percentage of the band, got {}",
@@ -1352,7 +1346,7 @@ fn the_report_publishes_the_span_the_composite_can_occupy() {
 /// thing that makes breaking it visible. Bumping this constant is the deliberate act: it shows up in the
 /// diff of a test file, which is the one place a methodology change cannot be quietly folded into a
 /// feature commit.
-const FROZEN_METHODOLOGY: &str = "3.5";
+const FROZEN_METHODOLOGY: &str = "3.6";
 
 #[test]
 fn the_methodology_is_frozen_at_the_declared_version() {
@@ -1377,10 +1371,7 @@ fn the_report_says_out_loud_that_no_predictive_power_has_been_shown() {
         return;
     };
     let c = cfg();
-    let ctx = Ctx {
-        obs: &obs,
-        cfg: &c,
-    };
+    let ctx = Ctx { obs: &obs, cfg: &c };
     let readings = indicators::evaluate_all(&ctx);
     let r = bubble_watch::report::build(readings, &obs, &c, "2026-11-11T12:00:00Z");
     assert!(
@@ -1404,17 +1395,26 @@ fn a_channel_dark_for_days_is_named_in_the_caveats() {
     // invisible to every surface of the report: opposition_pressure and distress_events carried 14
     // weight and produced nothing for two weeks while the published reason blamed a rate limit.
     // The streak is derived from the ARCHIVE, so it survives the day a source stops being attempted.
+    //
+    // REWRITTEN 2026-12-03 onto the two conditions the fix added (see report/mod.rs): a channel that
+    // read TODAY is not dark, and a streak cannot be counted across a methodology change. The old
+    // fixture stamped its runs "3.5" while the config moved on, which is exactly the drift the
+    // version rule now refuses — the baseline must carry the CURRENT version to mean anything.
     let Some(obs) = fixture_obs() else {
         eprintln!("SKIP: fixtures absent");
         return;
     };
     let c = cfg();
-    let ctx = Ctx {
-        obs: &obs,
-        cfg: &c,
-    };
+    let ctx = Ctx { obs: &obs, cfg: &c };
     let readings = indicators::evaluate_all(&ctx);
-    // Three recorded runs in which no channel produced anything.
+    // Which channels actually produced a reading from the fixtures: those must NOT be called dark.
+    let scored: Vec<String> = readings
+        .iter()
+        .filter(|r| r.reading.is_available() && r.weight > 0.0)
+        .map(|r| r.id.clone())
+        .collect();
+    assert!(!scored.is_empty(), "the fixtures must score something");
+    // Three recorded runs, under the CURRENT version, in which no channel produced anything.
     let archive: Vec<_> = (0..3)
         .map(|i| bubble_watch::model::TrendPoint {
             date: format!("2026-11-0{}", i + 5),
@@ -1422,7 +1422,7 @@ fn a_channel_dark_for_days_is_named_in_the_caveats() {
             composite: 45.0,
             coverage: 0.9,
             phase: "mid".into(),
-            methodology_version: "3.5".into(),
+            methodology_version: c.meta.schema_version.clone(),
             stresses: Default::default(),
         })
         .collect();
@@ -1443,5 +1443,61 @@ fn a_channel_dark_for_days_is_named_in_the_caveats() {
     assert!(
         dark.contains("3 runs") || dark.contains("(3 runs)"),
         "the streak length must be stated: {dark}"
+    );
+    for id in &scored {
+        // Match the LIST ENTRY, not a substring of the sentence: `leveraged_builder_stress` contains
+        // the substring "leverage", so a plain `contains` reported a scored channel as dark.
+        let entry = format!("{id} (");
+        assert!(
+            !dark.contains(&entry),
+            "a channel that READ today ({id}) must not be reported dark: {dark}"
+        );
+    }
+}
+
+#[test]
+fn a_streak_is_not_counted_across_a_methodology_change() {
+    // THE FALSE 142-RUN STREAK, ASSERTED SO IT CANNOT COME BACK. Measured 2026-12-03: on the run that
+    // first SCORED the brand-new `gpu_rents`, the caveat named it as dark for 142 runs, because every
+    // archived run predates the channel and therefore has no key for it. A channel cannot have been
+    // dark under a model that did not contain it, so runs recorded under an older version must not
+    // extend a streak.
+    let Some(obs) = fixture_obs() else {
+        eprintln!("SKIP: fixtures absent");
+        return;
+    };
+    let c = cfg();
+    let ctx = Ctx { obs: &obs, cfg: &c };
+    let readings = indicators::evaluate_all(&ctx);
+    let archive: Vec<_> = (0..5)
+        .map(|i| bubble_watch::model::TrendPoint {
+            date: format!("2026-10-0{}", i + 1),
+            generated_at: format!("2026-10-0{}T21:35:00Z", i + 1),
+            composite: 45.0,
+            coverage: 0.9,
+            phase: "mid".into(),
+            // An OLDER version than the shipped config.
+            methodology_version: "1.0".into(),
+            stresses: Default::default(),
+        })
+        .collect();
+    let r = bubble_watch::report::build_with_history(
+        readings,
+        &obs,
+        &c,
+        "2026-11-11T12:00:00Z",
+        &archive,
+        false,
+        true,
+    );
+    assert!(
+        !r.caveats
+            .iter()
+            .any(|c| c.contains("CHANNELS DARK FOR DAYS")),
+        "runs from a different methodology must not manufacture a dark streak: {:?}",
+        r.caveats
+            .iter()
+            .filter(|c| c.contains("DARK"))
+            .collect::<Vec<_>>()
     );
 }

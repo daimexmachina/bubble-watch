@@ -376,7 +376,7 @@ cannot say "I was wrong" is not an instrument, it is a position.
 
 ### 12.5 Definition of done for v1.8
 
-- 510 tests green offline; live assertions opt-in.
+- 524 tests green offline; live assertions opt-in.
 - Every new source probe-verified with real values before the indicator was written.
 - Every redefinition bumped `schema_version`, and the archive **refuses** cross-version baselines.
 - The site renders the falsifiers, the explosiveness test and the exposure table — shipping analysis
@@ -1001,3 +1001,87 @@ informative; what it must not do is look live.
 "can REJECT a predictor but cannot VALIDATE one" — and it appears nowhere in the report. Surfacing it
 requires loading its Shiller fixture on the report path, which is a data-plumbing change rather than a
 wording change, and it was not folded into a de-duplication commit. It is the next piece of work.
+
+## 20. v3.6 — the price of the financed asset (2026-12-03)
+
+### 20.1 The gap this closes
+
+Every channel in this model priced the **equity**, the **credit**, the **capex** or the **physical
+plant**. None priced the earning power of the thing the debt was raised to buy. A GPU's hourly rental
+rate is that earning power, and it is the one series that can fall while the equity complex is still
+calm: the transmission runs through neocloud cash flow and residual values, not through an index.
+
+The arithmetic that makes it a bubble measure rather than a tech curiosity is Ornn's own: at
+prevailing rents a B200 recovers its purchase price in about **nine months, excluding operating and
+financing costs**. That is the calculation the neocloud debt rests on, and a rent fall is what
+arithmetically undoes it.
+
+### 20.2 The article that prompted it, and what checking it found
+
+A TechCrunch piece on 2026-12-03 called GPU rental prices "the most important indicator in AI" and
+concluded it **"hasn't turned red yet"**, citing steady-to-rising spot prices. That framing was
+checked against the primary series rather than adopted:
+
+| | B200 (OCPI) | H100 SXM (OCPI) |
+|---|---|---|
+| latest settle, 2026-12-02 | $8.92 | $2.98 |
+| 7-day | **-8.6%** | -3.9% |
+| 30-day | -5.2% | **-11.8%** |
+| 90-day (whole free window) | +39.8% | +1.7% |
+| below its own window peak | -10.3% (peak $9.94, 11-08) | -15.6% (peak $3.53, 11-03) |
+
+Three findings, all from the article's own cited vendor:
+
+1. **The turn it says has not happened is visible at 7 and 30 days.** The B200's -8.6% week was the
+   largest 7-day fall in the whole 90-day window.
+2. **Its three-month figure is measured trough-to-now.** The "$6.38 three months ago" is the *first
+   point* of Ornn's free window (2026-09-04) — which is that window's **minimum**. Reporting it as a
+   trend overstates the rise.
+3. **Steady rents do not establish that demand is fine**, which is the article's inference. On the
+   same day Ornn documented $118B of maximum exposure under Nvidia's guarantees (including $105B on
+   OpenAI's Ohio data centre) and $32B of capacity purchase commitments — a buyer of last resort for
+   exactly this price. SiliconData read the same curve shape as "the shape a credit squeeze predicts".
+   A price that its own supplier is underwriting is a weaker signal than a clearing one.
+
+### 20.3 What changed
+
+    gpu_rents               0 -> 6     NEW: worst 30-day change across B200 and H100 SXM
+
+Weight total **219 -> 225** across **33** scored channels; `schema_version` **3.5 -> 3.6**;
+`FROZEN_METHODOLOGY` bumped deliberately in the test file, as §19.3 requires. Runs archived under 3.5
+are **not comparable** — quote any cross-version difference as "the model changed, not the world".
+
+The channel is registered with anchors, a plain-English name, and five response guards (a 40% fall
+must read deep and 20+ points above a 5% wobble; a rise must sit near the floor while a 150% spike
+still outranks it; the worst chip must drive the reading, not the mean; an absent series must report
+unmeasured; a 10-day window must refuse a 30-day claim).
+
+### 20.4 Why the scale is asymmetric, and what that costs
+
+A fall is the realisation this channel exists to catch. A **rise is counter-evidence** — the asset
+earns more — and must not read as stress, or this channel repeats in reverse the defect §18 fixed:
+three pricing channels read SAFER through the Oct-Nov 2026 rout because they measure distance above
+trend. A one-sided "falling rents equal stress" ladder would have been the mirror image.
+
+But rising is not automatically safe. A rental price that doubles in a month is **scarcity pricing**,
+a squeeze on the buyers and a froth signal in its own right, so the scale climbs slowly on that side
+and tops out around 42. That upside arm is a **judgement, stated as one**, not a gated finding.
+
+### 20.5 The demand side was checked too, and deliberately not built
+
+The companion question — *is inference spend still growing, or is usage growing while revenue
+stalls?* — has a public answer in OpenRouter's own blog (elasticity 5.4 → 5.5 → 1.6 → **1.2**;
+spend flat since early October while tokens grow ~39% a month). It was **not** turned into a channel,
+because no free source publishes the series:
+
+- OpenRouter's public endpoints carry **no cost field** — only per-model token counts (711 rows:
+  `total_prompt_tokens`, `total_completion_tokens`, …).
+- Deriving spend from the catalogue prices fails: only **39 of 70** distinct model slugs in the chart
+  resolve to a catalogue id (56%), and the unresolved ones are the frontier proprietary models
+  (Claude, Gemini, Grok) that dominate revenue. The chart's `Others` bucket has no price at all.
+- SiliconData's LLM Token Expenditure Index page is sales-gated (`Getting Started` / `Talk to sales`),
+  with no public value or series.
+
+Shipping a spend index from a 56% join that omits the largest names would have been the fabrication
+this project's honesty contract exists to prevent. The finding is recorded here instead, and
+`inference_demand` keeps scoring token growth with its stated ambiguity intact.

@@ -67,7 +67,7 @@ for the source tree it sits in).
 Tests:
 
 ```bash
-cargo test                                         # 510 tests, no network required
+cargo test                                         # 524 tests, no network required
 BUBBLE_WATCH_LIVE=1 cargo test -- --nocapture      # adds live source assertions
 ```
 
@@ -187,7 +187,10 @@ Change a weight or an anchor and you have changed the model's opinion — commit
 | `circularity` | 12 | Verified circular structures, scored from a rubric over read filings | SEC EDGAR |
 | `distress_events` | 6 | AI-exposed company insolvencies, counted from **filed court dockets** — not from coverage of them. Covers private companies EDGAR cannot see (Character.ai's Chapter 11 returns 0 EDGAR hits but is on the docket) | CourtListener |
 
-Weight totals 219 across the 32 scored indicators, and **there are no declared gaps left**.
+| `inference_demand` | 10 | Growth in weekly AI token volume over the calibrated 13-week lag | OpenRouter |
+| `gpu_rents` | 6 | Hourly GPU rental price, 30-day change, **worst of B200 and H100 SXM** — the earning power of the asset the build-out is financed against | Ornn OCPI |
+
+Weight totals 225 across the 33 scored indicators, and **there are no declared gaps left**.
 
 ### `circularity` — a former blind spot, now scored
 

@@ -12,6 +12,7 @@ pub mod gdelt;
 pub mod lbnl;
 pub mod nport;
 pub mod openrouter;
+pub mod ornn;
 pub mod polymarket;
 pub mod wikipedia;
 pub mod yahoo;
@@ -570,6 +571,39 @@ pub fn fetch_all(f: &Fetcher, offline: bool) -> Observations {
             endpoint: openrouter::RANKINGS_CHART.into(),
             reason: e,
         }),
+    }
+
+    // GPU rental prices: the earning power of the asset the AI buildout is financed
+    // against. Two keyless GETs, no quota. Each chip degrades to its own gap, so a
+    // missing H100 does not silently turn this into a one-chip reading.
+    for (url, slot, label) in [
+        (ornn::B200_HISTORY, 0usize, "B200"),
+        (ornn::H100_HISTORY, 1usize, "H100 SXM"),
+    ] {
+        match ornn::fetch_history(f, url) {
+            Ok(points) => {
+                let as_of = points
+                    .last()
+                    .map(|p| p.date.clone())
+                    .unwrap_or_else(|| obs.retrieved_at.clone());
+                if slot == 0 {
+                    obs.ornn_b200 = points;
+                } else {
+                    obs.ornn_h100 = points;
+                }
+                obs.ornn_provenance = Some(crate::model::Provenance {
+                    source: "ornn".into(),
+                    endpoint: url.to_string(),
+                    as_of,
+                    retrieved_at: obs.retrieved_at.clone(),
+                });
+            }
+            Err(e) => obs.failures.push(SourceFailure {
+                source: "ornn".into(),
+                endpoint: url.to_string(),
+                reason: format!("{label} index history: {e}"),
+            }),
+        }
     }
 
     // US export-control activity. This feeds a FALSIFIER, not the composite:

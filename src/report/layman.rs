@@ -59,6 +59,7 @@ fn plain_name(id: &str) -> &'static str {
         "cp_funding" => "what the money market charges to roll short-term company IOUs against the Treasury bill rate — reported but deliberately not counted, because this series publishes only a few times a month and is too slow to be a warning",
         "capex_vs_cashflow" => "how much AI companies spend building data centres compared with the cash their business brings in",
         "inference_demand" => "whether the AI compute that has been built is actually being used, and whether that use is still growing",
+        "gpu_rents" => "what it costs to rent a GPU by the hour — the earning power of the machines the whole AI build-out is borrowed against, which falls first when the money stops working",
         "energisation_delay" => "how long a new power project has to wait in the queue before it can actually be switched on",
         "opposition_pressure" => "how often communities and local groups are going to court to try to stop data centres being built",
         // Deliberately says "actually going bust ... rather than from stories about one", because that

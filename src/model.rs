@@ -377,6 +377,16 @@ pub struct Observations {
     /// When the OpenRouter data was retrieved, for provenance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub openrouter_provenance: Option<Provenance>,
+    /// Ornn Compute Price Index history, oldest first, USD per GPU-hour. B200 is the
+    /// current-generation chip the market watches; H100 SXM prices the residual value
+    /// of the installed base. Both are kept so the indicator can score the WORST of
+    /// the two rather than average one collapse against the other.
+    #[serde(default)]
+    pub ornn_b200: Vec<crate::sources::ornn::RentPoint>,
+    #[serde(default)]
+    pub ornn_h100: Vec<crate::sources::ornn::RentPoint>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ornn_provenance: Option<Provenance>,
     /// Taiwan export orders (MOEA), oldest first, in US$ million.
     #[serde(default)]
     pub taiwan_export_orders: Vec<Point>,

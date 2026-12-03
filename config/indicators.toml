@@ -127,7 +127,25 @@
 #
 # `circularity` raised from 6.0 to 12.0 on accumulated evidence. Total weight 152 -> 158, so
 # runs archived under 2.1 are non-comparable and the trend code refuses across the boundary.
-schema_version = "3.5"
+# METHODOLOGY CHANGED 2026-12-03 — schema_version 3.5 -> 3.6.
+#
+# `gpu_rents` added at weight 6.0: the hourly rental price of the asset the whole
+# build-out is financed against — the first channel here that prices the GPU rather than
+# the equity, the credit, the capex or the physical plant. Total weight 219 -> 225 across
+# 33 scored channels, so runs archived under 3.5 are NOT comparable and the trend code
+# refuses across the boundary automatically. Say "the model changed, not the world" when
+# quoting any cross-version difference.
+#
+# IT IS NOT A NEW THESIS, IT IS THE MISSING PRICE. Its scored quantity is the WORST
+# 30-day change across two chips (B200, H100 SXM), and its scale is ASYMMETRIC: falls
+# score high, flat sits near the floor, and only extreme rises climb at all. See the
+# indicator block for why a one-sided scale would have repeated, in reverse, the defect
+# that made the three heaviest pricing channels read SAFER through the Oct-Nov 2026 rout.
+#
+# Weight 6.0 and not higher: one vendor's index, a 90-day free history, and a price that
+# a supplier is currently underwriting with $118B of guarantees. Those are reasons to
+# measure it, not reasons to let it dominate.
+schema_version = "3.6"
 # Reviewed: 2026-09-16
 
 [phase]
@@ -1487,3 +1505,46 @@ source = "federalregister"
 anchors = [[0.25, 8.0], [0.5, 18.0], [0.75, 32.0], [1.0, 45.0], [1.5, 62.0], [2.0, 75.0], [3.0, 90.0], [5.0, 97.0]]
 rationale = "WHAT FEDERAL AGENCIES ARE ACTUALLY PUBLISHING about data centres, as a RATE against their own past year — two keyless Federal Register calls per run, no quota, no key. IT REPLACES `regulatory_risk`, which read a prediction market's chance of a Democratic sweep: that resolved on 2026-11-03 at 100%, and a settled forecast is a constant. This measures the REALISED quantity instead, and it can move every day. WHY A RATIO RATHER THAN A COUNT: a raw count needs a scale invented for it, and any scale chosen on the day a channel ships is a number back-fitted to that day's reading — the exact failure this project's anchor discipline exists to prevent. Norming the recent quarter against the year's own rate makes the scale the series' own history. WHY IT MATTERS NOW: the 2026 midterms put a party that campaigned on slowing data-centre construction in control of both chambers, and the market repriced on 2026-11-05 (Nasdaq -5.5%, SOX -11.5%). The model had a channel for the EXPECTATION of that outcome and none for the policy actually being written. LIMITS, STATED AND REPEATED IN THE OUTPUT: (1) the term match is a phrase search and it is NOISY — the newest hit on 2026-11-05 was a natural-gas pipeline scoping notice, so this counts federal attention to data centres, not AI-specific regulation; (2) it measures publication, not effect — a notice is not a rule; (3) THE STATE AND LOCAL PERMITTING LAYER, WHERE RESTRICTIONS ACTUALLY BITE, IS INVISIBLE HERE and stays a declared blind spot; (4) the two windows overlap, so a sustained burst inflates both and damps the ratio; (5) publication volume is partly seasonal. DIRECTION IS AN ASSERTED ASSUMPTION: rising federal policy attention is coded as MORE stress, consistent with the retired channel's coding, and no gate has been run on that direction — it is recorded as an assumption, not a finding."
 anchor_note = "SORTED ASCENDING BY THE ANNUALISED QUARTER-AGAINST-YEAR RATE RATIO. Reference points are stated (half pace, steady, doubling, policy wave, emergency) rather than fitted; the launch measurement of 0.69 is recorded so the position of the shipped scale is auditable."
+
+# ---------------------------------------------------------------------------
+# THE PRICE OF THE ASSET THE BUILD-OUT IS FINANCED AGAINST — added 2026-12-03,
+# schema_version 3.5 -> 3.6.
+#
+# WHAT WAS MISSING. Every channel here prices the EQUITY, the CREDIT, the CAPEX or
+# the PHYSICAL BUILD. None priced the thing the debt was raised to buy. A GPU's hourly
+# rental rate is that asset's earning power, and it is the one series that can fall
+# while the equity complex is still calm, because the transmission runs through
+# neocloud cash flow and residual values rather than through an index.
+#
+# WHY IT ARRIVED NOW. A TechCrunch piece on 2026-12-03 called GPU rental prices "the
+# most important indicator in AI" and concluded it "hasn't turned red yet" — the spot
+# prices it cited were steady or rising. Checking that against the primary series
+# rather than adopting the framing: over the last 7 days of the free window the B200
+# index had its LARGEST weekly fall of the quarter (-8.6%), both chips were off their
+# November peaks (-10.3% and -15.6%), and the 30-day changes were -5.2% and -11.8%.
+# The article measured three-month growth from the TROUGH of its own window ($6.38 on
+# 2026-09-04 is the window's minimum) and reported it as a trend.
+#
+# DIRECTION IS ASYMMETRIC, AND THAT IS THE WHOLE DESIGN. A fall is the realisation this
+# channel exists to catch. A rise is COUNTER-EVIDENCE — the asset earns more — and must
+# not read as stress, or this would repeat in reverse the defect that made the three
+# heaviest pricing channels read SAFER through the October-November 2026 rout. But
+# rising is not automatically safe either: an extreme spike is scarcity pricing that
+# squeezes buyers, so the scale climbs slowly on that side. THE RISE ARM IS A STATED
+# ASSUMPTION, NOT A GATED FINDING.
+# ---------------------------------------------------------------------------
+[[indicator]]
+id = "gpu_rents"
+group = "pricing"
+label = "Hourly GPU rental price — the earning power of the financed asset"
+weight = 6.0
+unit = "pct change in hourly GPU rent over the trailing 30 days, worst of B200 and H100 SXM"
+source = "ornn"
+# ASCENDING IN RAW VALUE, NOT IN STRESS: falls score high, flat sits near the floor, and only
+# extreme rises climb. Anchors between -16 and +44 sit inside the MEASURED 90-day distribution of
+# 30-day changes (B200 -7.1 .. +34.1, median +16.9; H100 SXM -16.0 .. +43.5, median +6.3); anchors
+# beyond that range rest on STATED REFERENCE POINTS ("half the rental revenue gone") rather than on
+# fitted values, because the free window cannot contain a full deflation.
+anchors = [[-60.0, 98.0], [-40.0, 88.0], [-25.0, 74.0], [-15.0, 57.0], [-8.0, 38.0], [-3.0, 24.0], [0.0, 16.0], [10.0, 12.0], [20.0, 10.0], [40.0, 14.0], [75.0, 26.0], [150.0, 42.0]]
+rationale = "WHAT IT MEASURES: the 30-day change in the hourly rental price of a GPU, WORST OF TWO CHIPS — B200 (current generation, the one the market watches) and H100 SXM (the installed base, which prices the residual value of everything already bought). WORST, NOT MEAN: a mean averages one chip's collapse against the other's calm and loses it, which is the defect this panel already records elsewhere. WHY THIS IS THE ONE SERIES THAT CAN TURN FIRST: at prevailing rents a B200 covers its purchase price in about nine months on Ornn's own arithmetic, EXCLUDING operating and financing costs — that is the calculation the neocloud debt rests on, and it is arithmetically undone by a rent fall and by nothing else this model measures. DIRECTION, AND WHY IT IS NOT ONE-SIDED: a fall is more stress; a rise is counter-evidence and is scored near the floor; an extreme rise is scored mildly as scarcity pricing that squeezes buyers. The downside arm is the mechanism; the upside arm is a judgement, labelled as one. LIMITS, STATED ON EVERY READING: (1) the free index history is 90 days ('public-3mo'), so a full deflation cycle is outside the window; (2) it is ONE VENDOR's volume-weighted average of TRANSACTED NEOCLOUD spot rents — hyperscalers sell on long-term contracts and are largely absent, and on 2026-12-03 the vendors disagreed by a third on the level (Ornn $8.92/hr for B200, SemiAnalysis $6.62, S&P Platts $8.24), so the level is vendor-dependent even where direction is not; (3) the price is partly ADMINISTERED — Nvidia disclosed $118B of maximum exposure under guarantees (including $105B on OpenAI's Ohio data centre) and $32B of neocloud capacity purchase commitments, which make it a buyer of last resort for exactly this price, so a supported price is a weaker signal than a clearing one; (4) 30 days is chosen over 7 because the measured 7-day change swings over an 18% range in both chips, which is noise, while the 30-day series has a distribution worth scoring. THIS CHANNEL DOES NOT DECIDE WHETHER THE RISE IS DEMAND OR SCARCITY — that distinction needs the token side, and no free source publishes a spend series; see the SPEC note on why the demand channel was not extended."
+anchor_note = "ASCENDING IN RAW VALUE ONLY. Falls are steep (a -8% month scores 38 because that is beyond the tenth percentile of the measured distribution, and -25% scores 74 because it is worse than anything observed in the 90-day window); flat sits at 16 rather than 0 so a quiet month is not reported as an absence of risk, matching how every drawdown channel here is floored; extreme rises climb slowly to 42 because a doubling of rent in a month is a squeeze, not a deflation. Anchors inside -16..+44 are placed on the measured distribution; the ends are stated reference points."

@@ -114,6 +114,8 @@ pub fn find(id: &str) -> Option<Box<dyn Indicator>> {
         "cohort_velocity" => Some(Box::new(fundamentals::CohortVelocity)),
         "deflation_depth" => Some(Box::new(fundamentals::DeflationDepth)),
         "policy_realisation" => Some(Box::new(fundamentals::PolicyRealisation)),
+        // METHODOLOGY 3.6 — the price of the asset the buildout is financed against.
+        "gpu_rents" => Some(Box::new(fundamentals::GpuRents)),
         _ => None,
     }
 }
@@ -142,6 +144,7 @@ pub const IMPLEMENTED: &[&str] = &[
     "primary_market_supply",
     "backlog_quality",
     "distress_events",
+    "gpu_rents",
 ];
 
 #[cfg(test)]

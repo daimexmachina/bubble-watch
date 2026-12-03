@@ -516,16 +516,42 @@ pub fn build_with_history(
     // the day it happens; a STREAK is a different fact, and it was visible only to someone who read
     // runs.jsonl. Derived from the archive rather than from this run's failures, so it survives the
     // day a source stops even being attempted.
+    //
+    // TWO CONDITIONS, AND BOTH WERE ADDED AFTER THE CAVEAT WAS CAUGHT LYING. Measured 2026-12-03:
+    // on the very run that first SCORED `gpu_rents`, this block reported "gpu_rents (142 runs)"
+    // because 142 archived runs predate the channel's existence and therefore contain no key for it.
+    // The sentence it printed — "have produced NO reading" — was false in the report that carried
+    // the reading, which is the worst place for a wrong statement.
+    //
+    //   * a channel that produced a reading in THIS run is not dark, whatever the archive says;
+    //   * the count runs only over archived runs recorded under the CURRENT methodology. A channel
+    //     cannot have been dark under a model that did not contain it.
+    //
+    // The cost of the second rule is that a version bump resets every streak, so a genuinely dark
+    // channel goes unreported for a couple of runs (it needs three to reappear). That is the
+    // conservative direction — it under-reports right after a change instead of manufacturing a
+    // streak out of history the channel was never part of.
     {
+        let scored_today: std::collections::BTreeSet<&str> = readings
+            .iter()
+            .filter(|r| r.reading.is_available() && r.weight > 0.0)
+            .map(|r| r.id.as_str())
+            .collect();
         let mut streaks: Vec<(String, usize)> = Vec::new();
         for ic in &cfg.indicator {
             if ic.weight <= 0.0 {
                 continue;
             }
+            if scored_today.contains(ic.id.as_str()) {
+                continue;
+            }
             let n = archive
                 .iter()
                 .rev()
-                .take_while(|p| !p.stresses.contains_key(&ic.id))
+                .take_while(|p| {
+                    crate::history::methodology_of(p) == cfg.meta.schema_version.as_str()
+                        && !p.stresses.contains_key(&ic.id)
+                })
                 .count();
             if n >= 3 {
                 streaks.push((ic.id.clone(), n));
@@ -548,18 +574,22 @@ pub fn build_with_history(
             ));
         }
     }
+    // ⚠ THIS PROSE IS PART OF THE VERSION AND MUST BE REWRITTEN IN THE SAME COMMIT AS A BUMP.
+    // Measured 2026-12-03: the 3.6 run shipped a caveat that still described what 3.5 added, because
+    // the text lives here rather than in the config. A reader comparing two reports is told what
+    // changed between them by this sentence; if it is stale, the disclosure is worse than absent.
     caveats.push(format!(
         "METHODOLOGY VERSION {}. The tool records which version of the model produced each run, \
          and refuses to compute a direction of travel across a version change: redefining an \
          indicator changes what the composite MEANS, so a difference across such a change would \
-         report an accounting change as a market move. This version added the DEFLATION-PHASE \
-         channels — single-session velocity across the AI complex, the median drawdown from \
-         52-week highs, and realised federal policy attention — and retired the resolved \
-         election-odds forecast, so the composite now carries the MAGNITUDE of the deflation — scored as MORE stress, the same \
-         realisation coding every other market channel uses. It does NOT implement the distinction \
-         between the excess being flushed and the bubble bursting; no price series can, and claiming \
-         otherwise would be exactly the overclaim this tool exists to prevent; runs recorded before \
-         it are preserved but cannot serve as baselines.",
+         report an accounting change as a market move. This version added the PRICE OF THE \
+         FINANCED ASSET — the hourly GPU rental index, scored on the WORST 30-day change across \
+         B200 and H100 SXM, where a rent FALL is more stress (the asset earns less than the debt \
+         raised against it assumes) and a rent RISE is counter-evidence scored near the floor, \
+         with only an extreme spike penalised, as scarcity pricing that squeezes buyers. What it \
+         does NOT do is decide whether a rise is demand or scarcity: that distinction needs the \
+         token-expenditure side, and no free source publishes it, so the reading says so instead \
+         of guessing. Runs recorded before it are preserved but cannot serve as baselines.",
         cfg.meta.schema_version
     ));
     caveats.push(
