@@ -2296,7 +2296,11 @@ mod tests {
         // NAMED as absent rather than measured against the one baseline day. Falling back to the
         // endpoint diff would reintroduce the defect in a quieter form on every young archive.
         let archive = vec![
-            fp("2026-11-02", &[("other", 40.0)]), // baseline exists, but not for session_ch
+            fp("2026-11-02", &[("other", 40.0), ("session_ch", 30.0)]), // baseline carries a value for
+            // BOTH channels on purpose: without one, the endpoint fallback would report `absent`
+            // for the ordinary reason (no baseline) and this test would pass while guarding nothing.
+            // Measured: with the session branch disabled, this fixture is the only thing that
+            // distinguishes refusal from fallback.
             fp("2026-11-17", &[("session_ch", 80.0), ("other", 40.0)]),
             fp("2026-11-18", &[("session_ch", 20.0), ("other", 40.0)]),
             fp("2026-11-19", &[("session_ch", 50.0), ("other", 50.0)]),

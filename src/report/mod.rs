@@ -899,7 +899,8 @@ fn velocity_note(v: Option<&crate::history::Velocity>) -> String {
             String::new()
         } else {
             format!(
-                " {} indicator(s) had no value at the start of the window and are excluded from \
+                " {} indicator(s) could not be compared over this window — no reading at the start, \
+                 or a single-session channel with no matching prior window — and are excluded from \
                  this movement rather than counted as unchanged.",
                 v.absent.len()
             )
