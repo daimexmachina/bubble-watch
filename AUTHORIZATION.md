@@ -61,6 +61,10 @@ whatever the build now emits, and after two or three of those it is an approval 
   readers stop seeing.
 - **The mover named above the fold MUST be the one the list ranks first**, after single-session
   channels are handled per the window rule.
+- **Visual hierarchy must not contradict the text.** A quantity the page calls a *trend reference*
+  MUST NOT be rendered larger than the quantities it is subordinate to. Measured case: a 34px index
+  against a 14px pair is a disclaimer losing to its own typography, and no clause of prose can win
+  that argument. Testable from the class-to-font-size mapping alone.
 
 These hold across copy edits. A golden string does not.
 
