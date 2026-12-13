@@ -51,10 +51,18 @@ by path (row 2). An unreviewable command is a governance cost, not a time-saving
 
 ## 3. Render-layer acceptance: properties, not snapshots
 
-Where a change alters what a page **asserts** rather than what it computes, assert on rendered
+Where a change alters what a page **asserts** rather than what it computes, assert on the rendered
 output — but as **properties**, never as a pasted golden string. A snapshot gets "fixed" by pasting
 whatever the build now emits, and after two or three of those it is an approval stamp.
 
+**Properties are evaluated over the ELEMENT TREE, not the stylesheet.** A stylesheet assertion is
+satisfied by any document that emits the right class names — including one that never closes a `div`.
+Measured 2026-12-13: `pair >= index` in px passed on a page that rendered as a blank card, because a
+missing `</div>` made every section a flex item of `.answer`, producing a 3,202 × 109,975 px strip
+with the headline at pixel 54,980. The rule was satisfied by a page that did not render.
+
+- **The hero block MUST return div depth to zero**, and **no `.card` may be a child of `.answer`.**
+  Both are mechanical on the emitted string, need no browser, and would have caught the above.
 - **When the phase label sits inside its own error bar** (band margin below demonstrated model
   drift), the hero MUST carry the qualifier, and MUST NOT present the phase as a bare claim.
 - **When it does not**, the qualifier MUST be absent, or it becomes permanent boilerplate that
@@ -74,7 +82,9 @@ Every automatic merge or ruling gets one line here, written when it happens.
 
 | Date | Action | Commit | Evidence | Verified by (≠ author) | Revertible |
 |---|---|---|---|---|---|
-| 2026-12-13 | **CONTRADICTED** — pre-push content arm, new-branch path. Rev-list rescoped (correct); content arm still re-expands to full history (broken). Code handed to @coder at `pre-push:213`. | hook `pre-push`, backup `.bak-20261213-architect` | `hookprobe.sh` v2, 5 arms × 3 builds: pre-fix and current **BLOCK arms 1 and 4b**; per-commit reference build **passes all 5**; arms 5b/7 BLOCK on every build | forensic_analyst contradicted v1; architect re-ran and reproduced | yes — restore the backup |
+| 2026-12-13 | **CLOSED** — pre-push content arm, new-branch path. Per-commit `diff-tree` rewrite at `pre-push:213`. | hook `pre-push`, backups `.bak-20261213-architect` / `.bak-20261213-coder` | `hookprobe.sh` 5 arms: 1 and 4b PASS, 5b and 7 BLOCK, 6 PASS → `RESULT: all arms as expected`, re-run by architect after coder's rewrite | coder wrote the fix, architect ran the probe (author ≠ verifier) | yes — restore the backup |
+| 2026-12-13 | 1a merged to `master` (`8390e60`) | `8390e60` | jester's independent render probe; coder's three mutation arms; property suite green | jester (render), architect (docs) | yes — revert the merge |
+| 2026-12-13 | **OPEN** — the merged build broke the published page. `out/…-12-13.html`: hero `<div>` never closes, `.card` sits inside `.answer`, page measures 3,202 × 109,975 px. Re-render owed before anyone reads it. | `8390e60` | `hero_depth.py` on the emitted files: 12-13 hero span **NEVER CLOSES**, first `.card` at depth 2; 12-12 span 233 chars, 0 nested cards | architect reproduced independently; first found by jester in a browser | yes — re-render after the structural fix |
 
 Two rules make this more than decoration:
 

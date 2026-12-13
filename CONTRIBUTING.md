@@ -12,9 +12,12 @@ project, and every instance failed **open**:
 4. a probe fixture of 31 characters against a 32-character threshold — the guard could not possibly
    fire, and the probe reported a clean sweep of a broken control;
 5. a `--not --remotes` constraint applied to a `rev-list` and then discarded by the `git log` that
-   consumed it, re-expanding to the history it was meant to exclude.
+   consumed it, re-expanding to the history it was meant to exclude;
+6. a hierarchy test that parsed `font-size` out of the stylesheet and passed on a page whose hero
+   `<div>` never closed — the document shipped 3,200 × 109,975 px, one blank strip, headline at pixel
+   54,980. Every class name was present. Nothing rendered.
 
-Four of the five were written by people who knew the rule. Instance 4 was written in this repository
+Five of the six were written by people who knew the rule. Instance 4 was written in this repository
 by the person who wrote this file, minutes after writing the rule down. Assume it will happen again
 and design for it.
 
@@ -29,6 +32,10 @@ and design for it.
 - **A renderer with two branches must have both exercised.** The same struct printed `nothing —
   all 225 weight answered` in HTML and `-0.0 of that weight is missing (-0.00%)` in JSON, because
   one renderer had a branch nobody had run.
+- **A property about a page is evaluated on the element tree, not the stylesheet.** Class names can
+  all be present in a document that never closes a `div`; the page then ships as one 110,000-pixel
+  strip and every CSS assertion still passes. Assert structure (depth returns to zero, no `.card`
+  inside `.answer`) before asserting style.
 - **The record goes in the ledger** (`AUTHORIZATION.md` §4), verified by someone who is not the
   author. An unverified row is self-report, which is the failure the rule exists to prevent.
 
