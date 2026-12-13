@@ -1563,16 +1563,81 @@ pub fn render(r: &Report) -> String {
             )
         })
         .unwrap_or_default();
+    // THE PAIR IS THE ANSWER; THE SCALAR IS AN INDEX. Measured 2026-12-12: the headline read
+    // "43.4 (mid phase), high confidence" while the two clocks underneath it read 52.8 strain and
+    // 36.1 pricing — and `band_margin` said the phase label sat 8.4 points from a boundary against
+    // 10.9 points of demonstrated model drift. The model already refused to call that a stable
+    // classification; the largest type on the page asserted it anyway.
+    let dial = |k: &str| {
+        r.sub_scores
+            .iter()
+            .find(|s| s.key == k)
+            .and_then(|s| s.score)
+    };
+    let pair = match (dial("strain"), dial("pricing")) {
+        (Some(st), Some(pr)) => format!(
+            "<div class='answer-pair'>PRECONDITION <b>{st:.1}</b> — spending and balance-sheet \
+             strain, quarterly · REALISATION <b>{pr:.1}</b> — market pricing, daily · the index \
+             above is their weighted mean and is a TREND REFERENCE, not the answer."
+        ),
+        _ => String::new(),
+    };
+    let blind = {
+        let dq = &r.data_quality;
+        if dq.gap_weight > 0.0 {
+            format!(
+                "<div class='answer-blind'>MISSING FROM THIS READING: <b>{:.1} of {:.0} weight \
+                 ({:.2}%)</b>, plus {} retired channel(s) at weight zero by decision. Coverage is \
+                 not knowledge.</div>",
+                dq.gap_weight, dq.total_weight, dq.gap_weight_pct, dq.retired.len()
+            )
+        } else {
+            format!(
+                "<div class='answer-blind'>MISSING FROM THIS READING: <b>nothing</b> — all {:.0} \
+                 weight answered, with {} retired channel(s) at weight zero by decision.</div>",
+                dq.total_weight, dq.retired.len()
+            )
+        }
+    };
+    // A phase label is a claim with a margin. When the margin sits inside the movement the model's own
+    // edits have already produced, the label is a position on a scale rather than a classification,
+    // and it may not render as one.
+    let (phase_hero, phase_card) = match &r.band_margin {
+        Some(b) if b.fragile => (
+            format!(
+                "<b>{} — UNSTABLE</b>: {:.1} pts from the {} boundary against {:.1} pts of \
+                 demonstrated model drift, so a model edit alone could move this label. It is \
+                 computed from the averaged index, not from the pair.",
+                esc(&r.phase),
+                b.margin,
+                esc(&b.boundary),
+                b.model_drift
+            ),
+            format!(
+                "{} — unstable ({:.1} &lt; {:.1} drift)",
+                esc(&r.phase),
+                b.margin,
+                b.model_drift
+            ),
+        ),
+        _ => (format!("<b>{}</b>", esc(&r.phase)), esc(&r.phase)),
+    };
     let answer = format!(
-        "<div class='answer'><div class='answer-n'>{score:.1}<small>/100</small></div>\
-         <div class='answer-t'><b>{phase}</b> · coverage {cov:.0}% · confidence {conf}{mover}\
-         <div class='answer-s'>{position}</div></div></div>",
+        "<div class='answer'><div class='answer-n'>{score:.1}<small>/100 index</small></div>\
+         <div class='answer-t'>{phase}{pair}{blind}\
+         <div class='answer-s'>coverage {cov:.0}% · confidence {conf}{mover}{position}</div></div></div>",
         score = r.composite,
-        phase = esc(&r.phase),
+        phase = phase_hero,
+        pair = pair,
+        blind = blind,
         cov = r.coverage * 100.0,
         conf = esc(&r.confidence),
         mover = mover,
-        position = esc(&position),
+        position = if position.is_empty() {
+            String::new()
+        } else {
+            format!(" · {}", esc(&position))
+        },
     );
 
     format!(
@@ -1666,7 +1731,7 @@ pub fn render(r: &Report) -> String {
         lm_bottom = esc(&r.layman.bottom_line),
         score = r.composite,
         thescore = esc(&r.layman.the_score),
-        phase = esc(&r.phase),
+        phase = phase_card,
         pcol = phase_color(&r.phase),
         ptxt = phase_text_color(&r.phase),
         pdetail = esc(&r.phase_detail),
@@ -2222,6 +2287,153 @@ mod tests {
             contribution: None,
             group: Some(group.into()),
         }
+    }
+
+    // ------------------------------------------------------------------ 1a properties
+    //
+    // These assert on RENDERED HTML, not on structs, because the finding that forced 1a was a
+    // disagreement between layers: the data layer carried `band_margin.fragile: true` while the
+    // largest type on the page read "43.4 (mid phase)". A struct assertion would have passed the
+    // whole time.
+
+    /// The hero region, defined by DOCUMENT ORDER: the answer card up to the next card.
+    ///
+    /// Not by line numbers (they rot on the first copy edit) and not by class name alone
+    /// (`answer-n` appears more than once once a second renderer exists).
+    fn hero(html: &str) -> &str {
+        let start = html
+            .find("<div class='answer'>")
+            .expect("the answer card must exist");
+        let end = html[start..]
+            .find("<div class=\"card lm\">")
+            .expect("the plain-English card marks the end of the hero")
+            + start;
+        &html[start..end]
+    }
+
+    fn band(fragile: bool, margin: f64) -> crate::phase::BandMargin {
+        crate::phase::BandMargin {
+            margin,
+            boundary: "early/mid (35.0)".into(),
+            model_drift: 10.9,
+            fragile,
+        }
+    }
+
+    fn fragile_report() -> Report {
+        let mut r = report_with_sub_scores(vec![
+            reading("capex_vs_cashflow", 14.0, 52.8, "strain"),
+            reading("credit_hy", 12.0, 36.1, "pricing"),
+        ]);
+        r.phase = "mid".into();
+        r.band_margin = Some(band(true, 8.4));
+        r
+    }
+
+    fn unavailable(id: &str, weight: f64, group: &str) -> crate::model::IndicatorReading {
+        crate::model::IndicatorReading {
+            id: id.into(),
+            label: id.into(),
+            weight,
+            rationale: String::new(),
+            reading: crate::model::Reading::Unavailable {
+                reason: "source down".into(),
+            },
+            contribution: None,
+            group: Some(group.into()),
+        }
+    }
+
+    fn mover(id: &str, delta: f64, contribution: f64) -> crate::history::Mover {
+        crate::history::Mover {
+            id: id.into(),
+            weight: 6.0,
+            from: 40.0,
+            to: 40.0 + delta,
+            delta,
+            contribution,
+            basis: None,
+        }
+    }
+
+    #[test]
+    fn a_fragile_phase_is_rendered_as_unstable_where_the_reader_reads_it() {
+        // The whole of 1a in one assertion: when the margin sits inside demonstrated model drift, the
+        // label may not appear as a bare classification in the hero.
+        let r = fragile_report();
+        let h = hero(&render(&r)).to_string();
+        assert!(h.contains("UNSTABLE"), "the hero must qualify the label: {h}");
+        assert!(
+            !h.contains("<b>mid</b>"),
+            "a bare, unqualified phase label may not appear above the fold: {h}"
+        );
+        assert!(h.contains("8.4"), "the margin must be printed, not implied: {h}");
+        assert!(
+            h.contains("10.9"),
+            "the drift the margin is measured against must be printed: {h}"
+        );
+    }
+
+    #[test]
+    fn a_phase_clear_of_its_drift_is_not_dressed_up_as_unstable() {
+        // The complement, so the qualifier cannot become a permanent badge readers learn to ignore.
+        let mut r = fragile_report();
+        r.band_margin = Some(band(false, 20.0));
+        let h = hero(&render(&r)).to_string();
+        assert!(!h.contains("UNSTABLE"), "a stable label must not be qualified: {h}");
+        assert!(h.contains("<b>mid</b>"), "the plain label belongs here: {h}");
+    }
+
+    #[test]
+    fn the_hero_names_the_mover_the_list_ranks_first() {
+        // Measured 2026-12-12: the hero said `cohort_velocity -1.4` because a single-session channel
+        // was diffed endpoint to endpoint. The hero must name movers.first(), and only that one.
+        let mut r = fragile_report();
+        r.velocity = Some(crate::history::Velocity {
+            window_days: 7,
+            net: -0.23,
+            gross: 3.1,
+            since: Some("2026-12-04".into()),
+            movers: vec![
+                mover("funding_stress", -6.4, -0.23),
+                mover("credit_hy", 3.8, 0.21),
+            ],
+            absent: Vec::new(),
+            reason: None,
+        });
+        let h = hero(&render(&r)).to_string();
+        assert!(
+            h.contains("biggest mover: funding_stress"),
+            "the hero must name the first-ranked mover: {h}"
+        );
+        assert!(
+            !h.contains("biggest mover: credit_hy"),
+            "and must not name another one beside it: {h}"
+        );
+    }
+
+    #[test]
+    fn the_hero_states_missing_mass_in_weight_not_in_rows() {
+        // "4 indicator(s) unavailable" described 1.33% of the model. The hero must carry the mass.
+        let r = report_with_sub_scores(vec![
+            reading("capex_vs_cashflow", 14.0, 50.0, "strain"),
+            unavailable("distress_events", 6.0, "strain"),
+            unavailable("regulatory_risk", 0.0, "opposition"),
+        ]);
+        let dq = &r.data_quality;
+        assert_eq!(dq.gaps.len(), 1, "only the weighted channel is a gap");
+        assert_eq!(dq.retired.len(), 1, "the weight-0 channel is retired, not missing");
+        assert!((dq.gap_weight - 6.0).abs() < 1e-9, "gap weight: {}", dq.gap_weight);
+        let h = hero(&render(&r)).to_string();
+        assert!(h.contains("MISSING FROM THIS READING"), "{h}");
+        assert!(
+            h.contains("6.0 of"),
+            "missing mass must be in weight units: {h}"
+        );
+        assert!(
+            h.contains("1 retired channel"),
+            "retirements are counted separately from gaps: {h}"
+        );
     }
 
     #[test]

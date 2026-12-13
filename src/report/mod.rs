@@ -329,8 +329,25 @@ pub fn build_with_history(
         })
         .collect();
 
-    let sources = crate::sources::source_health(obs);
+    // REAL GAPS vs RETIREMENTS vs MEASURED-BUT-UNSCORED. Only the first is missing evidence, and only
+    // the first may be counted in the headline. Measured 2026-12-12: "4 indicator(s) unavailable" was
+    // 1.33% of the model, because three of the four carried weight 0 by decision.
+    let gap_weight: f64 = unavailable
+        .iter()
+        .filter(|u| u.weight > 0.0)
+        .map(|u| u.weight)
+        .sum();
 
+    // Measured but deliberately unscored: a reading exists, the weight is zero by decision. Named
+    // rather than inferred from `weight == 0`, because a weight-0 channel with NO reading is retired,
+    // not measured, and a consumer reading only `status: "scored"` cannot tell the two apart.
+    let measured_unscored: Vec<String> = readings
+        .iter()
+        .filter(|r| r.weight <= 0.0 && r.reading.is_available())
+        .map(|r| r.id.clone())
+        .collect();
+
+    let sources = crate::sources::source_health(obs);
     // Caveats are generated from the actual state of the data, not boilerplate.
     let mut caveats = Vec::new();
 
@@ -664,15 +681,33 @@ pub fn build_with_history(
             let vel = velocity_note(velocity.as_ref());
             format!(
                 "Composite bubble-stress {:.1}/100 ({} phase) on {:.0}% weighted coverage, {} \
-                 confidence. {} of {} weight available; {} indicator(s) unavailable and contributing \
-                 nothing.{}{}{}{}",
+                 confidence. {} of {} weight available; {:.1} of that weight is missing ({:.2}%){} — \
+                 retired or deliberately unscored channels are counted separately, not as gaps.{}{}{}{}",
                 c,
                 phase.id(),
                 coverage * 100.0,
                 confidence,
                 available_weight,
                 total_weight,
-                unavailable.len(),
+                gap_weight,
+                if total_weight > 0.0 {
+                    100.0 * gap_weight / total_weight
+                } else {
+                    0.0
+                },
+                if unavailable.iter().any(|u| u.weight > 0.0) {
+                    format!(
+                        " ({})",
+                        unavailable
+                            .iter()
+                            .filter(|u| u.weight > 0.0)
+                            .map(|u| u.id.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                } else {
+                    String::new()
+                },
                 split,
                 fresh,
                 vel,
@@ -728,6 +763,15 @@ pub fn build_with_history(
             total_weight,
             available_weight,
             coverage,
+            gaps: unavailable.iter().filter(|u| u.weight > 0.0).cloned().collect(),
+            retired: unavailable.iter().filter(|u| u.weight <= 0.0).cloned().collect(),
+            measured_unscored,
+            gap_weight,
+            gap_weight_pct: if total_weight > 0.0 {
+                100.0 * gap_weight / total_weight
+            } else {
+                0.0
+            },
             unavailable,
             notes: vec![
                 "Unavailable indicators are never imputed, defaulted, or scored.".into(),

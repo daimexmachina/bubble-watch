@@ -572,6 +572,28 @@ pub struct DataQuality {
     pub available_weight: f64,
     pub coverage: f64,
     pub unavailable: Vec<UnavailableItem>,
+    /// Unavailable channels that CARRY WEIGHT — the real gaps.
+    ///
+    /// Added 2026-12-13. `unavailable` mixed three different facts under one count: real gaps, channels
+    /// retired at a methodology bump (weight 0, weight moved rather than lost), and channels measured
+    /// but deliberately unscored. The headline read "8 indicator(s) unavailable" when only 3.0 of 225
+    /// weight was actually missing, which is a row count wearing the clothes of a mass. The three lists
+    /// below are the split; `unavailable` is kept whole so existing consumers do not break.
+    #[serde(default)]
+    pub gaps: Vec<UnavailableItem>,
+    /// Unavailable because RETIRED (weight 0 by a methodology decision). Not missing evidence.
+    #[serde(default)]
+    pub retired: Vec<UnavailableItem>,
+    /// Ids that produced a reading at weight 0 — measured, deliberately unscored. Distinct from
+    /// "scored": the artifact's `reading.status` says `scored` for these, which is why the list exists.
+    #[serde(default)]
+    pub measured_unscored: Vec<String>,
+    /// Sum of `gaps` weight: what the composite is actually missing, in weight units.
+    #[serde(default)]
+    pub gap_weight: f64,
+    /// `gap_weight` as a percentage of `total_weight`.
+    #[serde(default)]
+    pub gap_weight_pct: f64,
     pub notes: Vec<String>,
 }
 
