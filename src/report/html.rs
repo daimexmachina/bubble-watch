@@ -1589,7 +1589,7 @@ pub fn render(r: &Report) -> String {
         (Some(st), Some(pr)) => format!(
             "<div class='answer-pair'>PRECONDITION <b>{st:.1}</b> — spending and balance-sheet \
              strain, quarterly · REALISATION <b>{pr:.1}</b> — market pricing, daily · the index \
-             above is their weighted mean and is a TREND REFERENCE, not the answer."
+             above is their weighted mean and is a TREND REFERENCE, not the answer.</div>"
         ),
         _ => String::new(),
     };
@@ -1604,14 +1604,17 @@ pub fn render(r: &Report) -> String {
             &dq.gaps,
             dq.retired.len(),
         );
+        let kind = if f.critical_dark > 1 {
+            format!("CRITICAL GAPS — {} event channels are dark", f.critical_dark)
+        } else if f.critical_dark == 1 {
+            "CRITICAL GAP — an event channel is dark".to_string()
+        } else {
+            "Largest single gap".to_string()
+        };
         let named = match &f.heaviest {
             Some((label, w)) => format!(
                 " {}: <b>{}</b> (weight {:.1}) — {}.",
-                if f.heaviest_critical {
-                    "CRITICAL GAP — an event channel is dark"
-                } else {
-                    "Largest single gap"
-                },
+                kind,
                 esc(label),
                 w,
                 if f.others > 0 {
@@ -2542,13 +2545,89 @@ mod tests {
         let gaps = vec![item("opposition_pressure", 8.0, true), item("heavier_level", 20.0, false)];
         let f = crate::report::gap_facts(225.0, 28.0, &gaps, 0);
         let (label, weight) = f.heaviest.clone().expect("a gap");
-        assert!(f.heaviest_critical, "the critical channel must be selected");
+        assert_eq!(f.critical_dark, 1, "the critical channel is the dark one");
         assert_eq!(label, "opposition_pressure");
         assert!(
             weight < 20.0,
             "and it must be selected DESPITE weighing less than the level channel"
         );
         assert_eq!(f.critical_dark, 1);
+    }
+
+    /// Walk the emitted document from the hero's opening tag, tracking `div` depth.
+    ///
+    /// Returns (depth after the hero block, whether any `.card` opened while depth > 0, bytes spanned).
+    fn hero_span(doc: &str) -> (i32, bool, usize) {
+        let b = doc.as_bytes();
+        let start = doc.find("<div class='answer'>").expect("the hero must exist");
+        let mut depth = 0i32;
+        let mut i = start;
+        let mut card_inside = false;
+        while i < b.len() {
+            if b[i..].starts_with(b"<div") {
+                depth += 1;
+                let tag_end = b[i..]
+                    .iter()
+                    .position(|&c| c == b'>')
+                    .map(|e| i + e)
+                    .unwrap_or(i);
+                if depth > 1 && doc[i..tag_end].contains("class=\"card") {
+                    card_inside = true;
+                }
+                i = tag_end;
+            } else if b[i..].starts_with(b"</div>") {
+                depth -= 1;
+                i += 6;
+                if depth == 0 {
+                    return (0, card_inside, i - start);
+                }
+                continue;
+            }
+            i += 1;
+        }
+        (depth, card_inside, b.len() - start)
+    }
+
+
+    #[test]
+    fn the_hero_closes_itself_and_holds_no_cards() {
+        // MEASURED 2026-12-13 IN A BROWSER: the published page was 3,202 x 109,975 px — a blank strip
+        // with the headline at pixel 54,980 — because one `</div>` was missing from the hero. `.answer`
+        // is `display:flex; align-items:center`, so every later card became a flex item in one row.
+        // Every string assertion and the stylesheet test passed throughout. Only the TREE saw it.
+        let r = report_with_sub_scores(vec![
+            reading("capex_vs_cashflow", 14.0, 50.0, "strain"),
+            reading("gpu_rents", 6.0, 60.0, "pricing"),
+            unavailable("distress_events", 6.0, "strain"),
+        ]);
+        let doc = render(&r);
+        let (depth, card_inside, _) = hero_span(&doc);
+        assert_eq!(
+            depth, 0,
+            "the hero block must return div depth to zero; a non-zero value swallows the document"
+        );
+        assert!(
+            !card_inside,
+            "no .card may be a child of .answer — that is the flex-row collapse"
+        );
+    }
+
+    #[test]
+    fn the_hero_span_is_small_relative_to_the_page() {
+        // The hero is a header, not a container. 2026-12-12's hero spanned 233 characters; the broken
+        // one spanned the rest of the document. A size check catches the failure even if depth is
+        // balanced by two compensating mistakes in different places.
+        let r = report_with_sub_scores(vec![
+            reading("capex_vs_cashflow", 14.0, 50.0, "strain"),
+            reading("gpu_rents", 6.0, 60.0, "pricing"),
+        ]);
+        let doc = render(&r);
+        let (_, _, span) = hero_span(&doc);
+        assert!(
+            span < 2_500,
+            "the hero must not contain the page: span {span} of {} chars",
+            doc.len()
+        );
     }
 
     #[test]

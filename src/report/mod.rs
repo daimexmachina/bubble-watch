@@ -882,8 +882,6 @@ pub(crate) struct GapFacts {
     pub pct: f64,
     pub retired: usize,
     pub heaviest: Option<(String, f64)>,
-    /// Whether `heaviest` is a critical (event) channel, which outranks weight.
-    pub heaviest_critical: bool,
     pub critical_dark: usize,
     pub others: usize,
 }
@@ -919,7 +917,6 @@ pub(crate) fn gap_facts(
         pct: if total > 0.0 { 100.0 * weight / total } else { 0.0 },
         retired,
         heaviest: heaviest.as_ref().map(|(l, w, _)| (l.clone(), *w)),
-        heaviest_critical: heaviest.map(|(_, _, c)| c).unwrap_or(false),
         critical_dark: gaps.iter().filter(|g| g.critical).count(),
         others: gaps.len().saturating_sub(1),
     }
@@ -928,17 +925,15 @@ pub(crate) fn gap_facts(
 /// The plain-text form of the gap statement, for the machine headline.
 pub(crate) fn gap_summary_text(f: &GapFacts) -> String {
     if f.weight > 0.0 {
+        let kind = if f.critical_dark > 1 {
+            format!("CRITICAL GAPS — {} event channels are dark", f.critical_dark)
+        } else if f.critical_dark == 1 {
+            "CRITICAL GAP — an event channel is dark".to_string()
+        } else {
+            "Largest single gap".to_string()
+        };
         let named = match &f.heaviest {
-            Some((label, w)) => format!(
-                " {}: {} (weight {:.1}).",
-                if f.heaviest_critical {
-                    "CRITICAL GAP — an event channel is dark"
-                } else {
-                    "Largest single gap"
-                },
-                label,
-                w
-            ),
+            Some((label, w)) => format!(" {}: {} (weight {:.1}).", kind, label, w),
             None => String::new(),
         };
         format!(
