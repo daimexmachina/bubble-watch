@@ -1796,6 +1796,7 @@ mod tests {
         assert_eq!(daily_series(&pts).len(), 4);
     }
 
+    #[test]
     fn phase_change_is_flagged() {
         let archive = vec![point("2026-09-10", 30.0, 1.0, "early")];
         let current = point("2026-09-17", 40.0, 1.0, "mid");
