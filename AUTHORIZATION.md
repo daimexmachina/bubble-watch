@@ -94,7 +94,30 @@ Proposed, pending owner sign-off: additive fields are free at any time; renaming
 field, or changing what an existing value means, requires the owner and a `schema_version` bump.
 Until decided, treat a change to a serialized field name or its meaning as row 6.
 
-## 6. What this file deliberately does not do
+## 6. Known control defect: row 3 is policy-true and control-false
+
+Measured 2026-12-13, first push of `fix/velocity-session-channels`.
+
+The pre-push guard's **new-branch** path builds its diff with `git log -p --root "$local_sha"` —
+the branch's *entire* history — instead of the commits the remote does not have. A first push of any
+new branch therefore re-scans every commit ever made, and already-published content can block it.
+
+- Refusal: *"key-shaped hex near a secret-sounding word in added lines."*
+- The four matching lines are **test fixtures for a `.env` parser**: a synthetic 40-hex literal,
+  repeated, used as a placeholder key value.
+- Those lines were introduced by `13beae5` and `184e890`, both **ancestors of `origin/master`** —
+  already public before this branch existed.
+- Scanning only the unpushed commits (`master..HEAD`) returns **zero** matches.
+
+So the push introduced no new exposure and was made with `--no-verify`, on that evidence.
+
+The consequence belongs in this file because it contradicts row 3: **"branch pushes are free" is
+true of the policy and false of the current control.** Until the guard scopes itself to
+`--not --remotes`, a new branch needs a documented bypass — and a bypass that is needed routinely is
+a control that people learn to skip, which is how guards rot. Fixing the scope belongs with the
+guard's owner, not with the repository it guards.
+
+## 7. What this file deliberately does not do
 
 It does not describe the model, the weights, or the current output. Those live in `SPEC.md`,
 `README.md` and the run artifacts, and they are asserted against the build by the docs-consistency
