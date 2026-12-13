@@ -1020,6 +1020,15 @@ pub struct Mover {
     /// Change in COMPOSITE points, i.e. weight x delta / total weight. This is the number that
     /// matters: a large stress move on a small weight is not a large move in the score.
     pub contribution: f64,
+    /// HOW `from` and `to` WERE DERIVED, when it is not the default single reading.
+    ///
+    /// `None` is the ordinary case: the stress recorded on the baseline date against the stress
+    /// measured today. `Some("window_mean")` means the channel scores a single session
+    /// (`config::IndicatorCfg::session`), so both legs are the mean of an equal-length window and
+    /// the pair is comparable. Carried on the mover rather than inferred by the reader, because the
+    /// two bases look identical in the numbers and mean different things.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub basis: Option<String>,
 }
 
 /// How fast the measured inputs are moving, and in which direction.
@@ -1065,6 +1074,39 @@ pub struct Velocity {
     pub reason: Option<String>,
 }
 
+/// Mean stress of one indicator across the observations lying in `(older_than, at_most]` days
+/// before `today`, or `None` when that window holds no reading for it.
+///
+/// Used only for single-session channels. A window with no readings is `None` rather than a
+/// carried-forward value: an unmeasured window is not a stable one, and substituting the last known
+/// reading would manufacture exactly the flat line this function exists to prevent.
+fn window_mean(
+    daily: &[TrendPoint],
+    id: &str,
+    today: &str,
+    older_than: f64,
+    at_most: f64,
+) -> Option<f64> {
+    let mut sum = 0.0;
+    let mut n: usize = 0;
+    for p in daily {
+        let Some(d) = days_between(&p.date, today) else {
+            continue;
+        };
+        if d > older_than && d <= at_most {
+            if let Some(v) = p.stresses.get(id) {
+                sum += *v;
+                n += 1;
+            }
+        }
+    }
+    if n == 0 {
+        None
+    } else {
+        Some(sum / n as f64)
+    }
+}
+
 /// Recent movement across the measured inputs.
 ///
 /// Returns `net = 0`, `gross = 0` and an empty `movers` when there is no earlier point to compare
@@ -1075,6 +1117,7 @@ pub fn velocity(
     today: &str,
     window_days: i64,
     current_version: &str,
+    session_ids: &[&str],
 ) -> Velocity {
     let mut current: BTreeMap<String, f64> = BTreeMap::new();
     let mut weights: BTreeMap<String, f64> = BTreeMap::new();
@@ -1141,6 +1184,43 @@ pub fn velocity(
     let mut movers: Vec<Mover> = Vec::new();
     let mut absent: Vec<String> = Vec::new();
     for (id, w) in &weights {
+        // LIKE FOR LIKE FOR SESSION CHANNELS.
+        //
+        // A channel that scores ONE session is a different kind of measurement from a level that
+        // persists, and diffing it endpoint to endpoint subtracts one noise draw from another.
+        // Measured 2026-12-12: `cohort_velocity` was published as the week's largest faller at
+        // -52.0 stress points (-1.41 composite, 48% of gross movement) because the baseline day
+        // happened to be a -6.9% rout and the current day was flat at -0.03%. No trend existed; the
+        // window's own readings ran 86.8, 86.8, 86.8, 59.9, 9.4, 54.8, 79.9, 34.8.
+        //
+        // So both legs are means over an equal-length window, and the comparison is refused (the
+        // channel is named as absent) unless BOTH windows hold readings. Comparing one mean against
+        // a single day would be the same error in a quieter form.
+        if session_ids.contains(&id.as_str()) {
+            let wd = window_days as f64;
+            let now = window_mean(&daily, id, today, -1.0, wd);
+            let before = window_mean(&daily, id, today, wd, 2.0 * wd);
+            match (before, now) {
+                (Some(from), Some(to)) => {
+                    let delta = to - from;
+                    movers.push(Mover {
+                        id: id.clone(),
+                        weight: *w,
+                        from,
+                        to,
+                        delta,
+                        contribution: if total > 0.0 {
+                            w * delta / total
+                        } else {
+                            0.0
+                        },
+                        basis: Some("window_mean".into()),
+                    });
+                }
+                _ => absent.push(id.clone()),
+            }
+            continue;
+        }
         match (base.stresses.get(id), current.get(id)) {
             (Some(from), Some(to)) => {
                 let delta = to - from;
@@ -1151,6 +1231,7 @@ pub fn velocity(
                     to: *to,
                     delta,
                     contribution: if total > 0.0 { w * delta / total } else { 0.0 },
+                    basis: None,
                 });
             }
             // The indicator had no value at the window start. Named rather than treated as unchanged:
@@ -2146,6 +2227,105 @@ mod tests {
     // -----------------------------------------------------------------------
 
     #[test]
+    fn a_session_channel_is_compared_window_mean_to_window_mean() {
+        // THE DEFECT THIS GUARDS. `cohort_velocity` scores ONE session, but `velocity` diffed every
+        // channel endpoint to endpoint. Measured 2026-12-12: the baseline day was a -6.9% rout and the
+        // current day was flat at -0.03%, so the report published "largest faller: cohort_velocity
+        // -52.0 stress (-1.41 on the score)" — 48% of the week's gross movement — with no trend behind
+        // it. The window's own readings ran 86.8, 86.8, 86.8, 59.9, 9.4, 54.8, 79.9, 34.8.
+        //
+        // Fixture: the prior window is flat at 70, the baseline day alone reads 100, and the current
+        // window means 58.3 with today at 50. An endpoint diff says -50; the like-for-like answer is
+        // -11.7. The two disagree in magnitude AND would disagree in sign whenever the baseline day
+        // happens to be the outlier, which is exactly the 2026-12-12 case.
+        let archive = vec![
+            fp("2026-11-02", &[("session_ch", 70.0)]),
+            fp("2026-11-03", &[("session_ch", 70.0)]),
+            fp("2026-11-04", &[("session_ch", 70.0)]),
+            fp("2026-11-05", &[("session_ch", 70.0)]),
+            fp("2026-11-06", &[("session_ch", 70.0)]),
+            fp("2026-11-09", &[("session_ch", 70.0)]),
+            fp("2026-11-10", &[("session_ch", 70.0)]),
+            fp("2026-11-11", &[("session_ch", 70.0)]),
+            fp("2026-11-12", &[("session_ch", 100.0)]), // the qualifying baseline — an outlier day
+            fp("2026-11-13", &[("session_ch", 80.0)]),
+            fp("2026-11-16", &[("session_ch", 20.0)]),
+            fp("2026-11-17", &[("session_ch", 50.0)]),
+            fp("2026-11-18", &[("session_ch", 50.0)]),
+            fp("2026-11-19", &[("session_ch", 50.0)]),
+        ];
+        let readings = vec![reading("session_ch", 6.0, 50.0)];
+        let v = velocity(
+            &archive,
+            &readings,
+            "2026-11-19",
+            7,
+            METHOD,
+            &["session_ch"],
+        );
+
+        assert_eq!(v.absent, Vec::<String>::new(), "both windows hold readings");
+        let m = &v.movers[0];
+        assert_eq!(
+            m.basis.as_deref(),
+            Some("window_mean"),
+            "the basis must travel with the mover: {:?}",
+            m
+        );
+        assert!((m.from - 70.0).abs() < 1e-9, "prior mean: {}", m.from);
+        assert!(
+            (m.to - 350.0 / 6.0).abs() < 1e-9,
+            "current mean: {}",
+            m.to
+        );
+        assert!(
+            (m.delta - (350.0 / 6.0 - 70.0)).abs() < 1e-9,
+            "delta is mean minus mean: {}",
+            m.delta
+        );
+        assert!(
+            (m.delta + 50.0).abs() > 1.0,
+            "an endpoint diff would have said -50; that is the number this test exists to forbid"
+        );
+    }
+
+    #[test]
+    fn a_session_channel_with_no_prior_window_is_absent_not_endpoint_diffed() {
+        // The other half of the rule: when the comparison window holds no readings, the channel is
+        // NAMED as absent rather than measured against the one baseline day. Falling back to the
+        // endpoint diff would reintroduce the defect in a quieter form on every young archive.
+        let archive = vec![
+            fp("2026-11-02", &[("other", 40.0)]), // baseline exists, but not for session_ch
+            fp("2026-11-17", &[("session_ch", 80.0), ("other", 40.0)]),
+            fp("2026-11-18", &[("session_ch", 20.0), ("other", 40.0)]),
+            fp("2026-11-19", &[("session_ch", 50.0), ("other", 50.0)]),
+        ];
+        let readings = vec![
+            reading("session_ch", 6.0, 50.0),
+            reading("other", 10.0, 50.0),
+        ];
+        let v = velocity(
+            &archive,
+            &readings,
+            "2026-11-19",
+            7,
+            METHOD,
+            &["session_ch"],
+        );
+
+        assert_eq!(v.absent, vec!["session_ch".to_string()]);
+        assert!(
+            v.movers.iter().all(|m| m.id != "session_ch"),
+            "no session mover may be produced from one day: {:?}",
+            v.movers
+        );
+        // A channel that is NOT a session channel keeps the endpoint basis.
+        let other = v.movers.iter().find(|m| m.id == "other").expect("other");
+        assert_eq!(other.basis, None);
+        assert!((other.delta - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
     fn velocity_separates_gross_from_net_when_channels_oppose() {
         // THE WHOLE POINT OF THE MEASURE. Two channels moving hard in opposite directions produce a
         // small net and a large gross. Reporting only the net — which is what the composite does — makes
@@ -2164,7 +2344,7 @@ mod tests {
             reading("riser", 10.0, 40.0),  // +30 stress
             reading("faller", 10.0, 10.0), // -30 stress
         ];
-        let v = velocity(&archive, &readings, "2026-10-16", 7, METHOD);
+        let v = velocity(&archive, &readings, "2026-10-16", 7, METHOD, &[]);
 
         assert_eq!(v.since.as_deref(), Some("2026-10-01"));
         // each contribution = 10 * delta / 20
@@ -2199,7 +2379,7 @@ mod tests {
         // claim "nothing moved", which is a measurement this code never took — and it is the reassuring
         // direction to fail in, which is the dangerous one.
         let readings = vec![reading("a", 10.0, 50.0)];
-        let v = velocity(&[], &readings, "2026-10-16", 7, METHOD);
+        let v = velocity(&[], &readings, "2026-10-16", 7, METHOD, &[]);
 
         assert!(v.since.is_none(), "no baseline may be invented");
         assert!(v.movers.is_empty());
@@ -2224,7 +2404,7 @@ mod tests {
             reading("present", 10.0, 10.0),
             reading("new_one", 10.0, 80.0),
         ];
-        let v = velocity(&archive, &readings, "2026-10-16", 7, METHOD);
+        let v = velocity(&archive, &readings, "2026-10-16", 7, METHOD, &[]);
 
         assert_eq!(v.absent, vec!["new_one".to_string()]);
         assert!(
@@ -2234,7 +2414,6 @@ mod tests {
         );
     }
 
-    #[test]
     #[test]
     fn a_baseline_recorded_under_another_methodology_is_refused() {
         // Measured 2026-11-11: the report described "the inputs moved over the last 7 days" using a
@@ -2246,7 +2425,7 @@ mod tests {
             point_v("2026-10-02", 41.0, 1.0, "mid", "3.2"),
         ];
         let readings = vec![scored("volatility", 8.0, 50.0)];
-        let v = velocity(&archive, &readings, "2026-10-16", 7, "3.5");
+        let v = velocity(&archive, &readings, "2026-10-16", 7, "3.5", &[]);
         assert!(
             v.since.is_none(),
             "an older run under another methodology must not serve as the baseline"
@@ -2258,11 +2437,12 @@ mod tests {
         );
 
         // Same archive, same version: now it compares.
-        let v2 = velocity(&archive, &readings, "2026-10-16", 7, "3.2");
+        let v2 = velocity(&archive, &readings, "2026-10-16", 7, "3.2", &[]);
         assert_eq!(v2.since.as_deref(), Some("2026-10-02"));
         assert!(v2.reason.is_none());
     }
 
+    #[test]
     fn velocity_measures_from_at_least_the_full_window_back() {
         // The baseline must be at least `window_days` old. A one-day re-run would otherwise be measured
         // against yesterday and reported as "the last 7 days", understating every figure.
@@ -2271,7 +2451,7 @@ mod tests {
             fp("2026-10-15", &[("a", 30.0)]), // 1 day before today, must NOT be used for a 7-day window
         ];
         let readings = vec![reading("a", 10.0, 30.0)];
-        let v = velocity(&archive, &readings, "2026-10-16", 7, METHOD);
+        let v = velocity(&archive, &readings, "2026-10-16", 7, METHOD, &[]);
 
         assert_eq!(
             v.since.as_deref(),

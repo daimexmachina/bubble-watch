@@ -173,6 +173,17 @@ pub struct IndicatorCfg {
     /// ungrouped indicator would be silently absent from every sub-score.
     #[serde(default)]
     pub group: Option<String>,
+    /// True when this indicator scores ONE session rather than a level that persists between runs.
+    ///
+    /// Added 2026-12-13. `cohort_velocity` reads a single day's mean move and the share of names
+    /// that moved 5% or more. `history::velocity` compared every channel endpoint to endpoint seven
+    /// days apart, so for this one it subtracted two independent noise draws and called the result a
+    /// weekly trend. Measured on 2026-12-12: it was published as the largest faller at -52.0 stress
+    /// points (-1.41 composite, 48% of the week's gross movement) purely because the baseline day
+    /// was a -6.9% rout and the current day was flat (-0.03%). A session channel is compared
+    /// window-mean to window-mean instead — like for like — and never endpoint to endpoint.
+    #[serde(default)]
+    pub session: bool,
 }
 
 #[derive(Debug)]
@@ -475,6 +486,7 @@ mod tests {
                 anchors: vec![[0.0, 0.0], [10.0, 100.0]],
                 fred_series: None,
                 fred_series_b: None,
+                session: false,
             }],
         }
     }
@@ -656,6 +668,7 @@ mod tests {
             anchors: vec![[0.0, 0.0], [10.0, 100.0]],
             fred_series: None,
             fred_series_b: None,
+            session: false,
         });
         let e = c.validate().unwrap_err().0;
         assert!(e.contains("order") && e.contains("unique"), "got: {e}");

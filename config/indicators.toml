@@ -1449,6 +1449,11 @@ id = "cohort_velocity"
 group = "pricing"
 label = "Single-session shock across the AI complex — how violent the day was"
 weight = 6.0
+# ONE SESSION, NOT A LEVEL — so the velocity block must not diff it endpoint to endpoint. Declared
+# here rather than special-cased in code, because the cadence is a property of the measurement, not
+# of the arithmetic: any future channel that reads a single day gets the same treatment by adding
+# this line. See `config::IndicatorCfg::session` for the run where this cost 48% of a week's movement.
+session = true
 unit = "pct — the day's mean return across the 24 AI names this model prices individually (signed), scored half on its MAGNITUDE and half on the share of names that moved 5% or more in either direction"
 source = "yahoo"
 # SORTED ASCENDING BY THE MAGNITUDE OF THE DAY'S MEAN MOVE — |mean return|, both directions.

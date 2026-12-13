@@ -835,6 +835,7 @@ mod tests {
                     ],
                     fred_series: Some("BAMLH0A0HYM2".into()),
                     fred_series_b: None,
+                    session: false,
                 },
                 IndicatorCfg {
                     id: "credit_ig".into(),
@@ -847,6 +848,7 @@ mod tests {
                     group: Some("pricing".into()),
                     fred_series: Some("BAMLC0A0CM".into()),
                     fred_series_b: None,
+                    session: false,
                 },
             ],
         }
@@ -1052,6 +1054,7 @@ mod tests {
             ],
             fred_series: Some("SOFR".into()),
             fred_series_b: Some("EFFR".into()),
+            session: false,
         });
         c
     }
@@ -1296,6 +1299,7 @@ mod tests {
             anchors: vec![],
             fred_series: Some("BAMLH0A3HYC".into()),
             fred_series_b: Some("BAMLH0A0HYM2".into()),
+            session: false,
         });
         let mut obs = Observations::default();
         obs.fred.insert(
@@ -1367,6 +1371,7 @@ mod tests {
             anchors: vec![],
             fred_series: Some("BAMLH0A3HYC".into()),
             fred_series_b: Some("BAMLH0A0HYM2".into()),
+            session: false,
         });
         let mut obs = Observations::default();
         obs.fred.insert(
@@ -1430,6 +1435,7 @@ mod tests {
             anchors: vec![],
             fred_series: Some("BAMLH0A3HYC".into()),
             fred_series_b: Some("BAMLH0A0HYM2".into()),
+            session: false,
         });
         let mut obs = Observations::default();
         obs.fred
@@ -1458,6 +1464,7 @@ mod tests {
             anchors: vec![],
             fred_series: Some("BAMLH0A3HYC".into()),
             fred_series_b: Some("BAMLH0A0HYM2".into()),
+            session: false,
         });
         let mut obs = Observations::default();
         obs.fred
@@ -1523,6 +1530,7 @@ mod tests {
             anchors: vec![],
             fred_series: Some("DCPF1M".into()),
             fred_series_b: Some("DTB3".into()),
+            session: false,
         });
         let mut obs = Observations::default();
         let (k, paper) = weekly_series("DCPF1M", "2025-07-01", 60, 5.00);
@@ -1579,6 +1587,7 @@ mod tests {
             anchors: vec![],
             fred_series: Some("DCPF1M".into()),
             fred_series_b: Some("DTB3".into()),
+            session: false,
         });
         let mut obs = Observations::default();
         obs.fred.insert(
@@ -1625,6 +1634,7 @@ mod tests {
             anchors: vec![],
             fred_series: Some("DCPF1M".into()),
             fred_series_b: Some("DTB3".into()),
+            session: false,
         });
         let mut obs = Observations::default();
         obs.fred

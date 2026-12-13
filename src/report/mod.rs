@@ -152,12 +152,21 @@ pub fn build_with_history(
     // change the instrument already tells the reader to look at. Reported with `gross` beside `net`
     // because a weighted mean absorbs opposing moves, and net alone is what hid a +19.6 stress move.
     let velocity = if history_consulted && !archive.is_empty() {
+        // Which channels read ONE session. Declared in config (`session = true`) rather than named
+        // here, so the correction lives with the measurement rather than with the arithmetic.
+        let session_ids: Vec<&str> = cfg
+            .indicator
+            .iter()
+            .filter(|i| i.session)
+            .map(|i| i.id.as_str())
+            .collect();
         Some(crate::history::velocity(
             archive,
             &readings,
             &crate::history::date_of(generated_at),
             crate::history::VELOCITY_WINDOW_DAYS,
             &cfg.meta.schema_version,
+            &session_ids,
         ))
     } else {
         None
@@ -849,11 +858,20 @@ fn velocity_note(v: Option<&crate::history::Velocity>) -> String {
     };
     let rise = top(true).unwrap_or_else(|| "nothing rose".into());
     let fall = top(false).unwrap_or_else(|| "nothing fell".into());
+    // A channel that scores one session cannot be read as "it changed over the week" from two single
+    // days, so say which channels were averaged. Without this the reader sees a delta and assumes a
+    // trend, which is the exact mistake the averaging exists to stop.
+    let averaged: Vec<&str> = v
+        .movers
+        .iter()
+        .filter(|m| m.basis.as_deref() == Some("window_mean"))
+        .map(|m| m.id.as_str())
+        .collect();
     format!(
         " RECENT MOVEMENT over the last {} days (from {}): the inputs moved {:.2} composite points in \
          total but only {:.2} survived into the net, so {:.0}% of the movement was opposing channels \
          cancelling out — a small change here does NOT mean the components were quiet. Largest riser: \
-         {}. Largest faller: {}.{}",
+         {}. Largest faller: {}.{}{}",
         v.window_days,
         since,
         v.gross,
@@ -865,6 +883,18 @@ fn velocity_note(v: Option<&crate::history::Velocity>) -> String {
         },
         rise,
         fall,
+        if averaged.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " {} channel(s) score a SINGLE session ({}); for those, both ends are the mean of a \
+                 {}-day window rather than one day's reading, because two session readings \
+                 subtracted are two noise draws and not a trend.",
+                averaged.len(),
+                averaged.join(", "),
+                v.window_days
+            )
+        },
         if v.absent.is_empty() {
             String::new()
         } else {

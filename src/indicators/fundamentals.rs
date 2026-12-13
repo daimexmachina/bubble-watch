@@ -4178,6 +4178,7 @@ mod tests {
                 group: Some("strain".into()),
                 fred_series: None,
                 fred_series_b: None,
+                session: false,
             }],
         };
         let obs = Observations::default();
