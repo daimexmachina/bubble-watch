@@ -70,7 +70,7 @@ Every automatic merge or ruling gets one line here, written when it happens.
 
 | Date | Action | Commit | Evidence | Verified by (≠ author) | Revertible |
 |---|---|---|---|---|---|
-| 2026-12-13 | Pre-push guard rescoped to introduced commits | hook `pre-push`, backup `.bak-20261213-architect` | `hookprobe.sh` arms 1/2/3: base passes, synthetic secret BLOCKS (filename + content arms), clean branch passes | architect wrote the probe — **second reader owed** | yes — restore the backup |
+| 2026-12-13 | **CONTRADICTED** — pre-push content arm, new-branch path. Rev-list rescoped (correct); content arm still re-expands to full history (broken). Code handed to @coder at `pre-push:213`. | hook `pre-push`, backup `.bak-20261213-architect` | `hookprobe.sh` v2, 5 arms × 3 builds: pre-fix and current **BLOCK arms 1 and 4b**; per-commit reference build **passes all 5**; arms 5b/7 BLOCK on every build | forensic_analyst contradicted v1; architect re-ran and reproduced | yes — restore the backup |
 
 Two rules make this more than decoration:
 
@@ -103,22 +103,47 @@ split is `gaps` (weight never available), `retired` (weight 0 by decision, super
 `measured_unscored` (measured, rendered, arithmetically inert) — a serialization change, so row 7:
 additions free, meanings owner-only, `schema_version` bumped.
 
-## 6. Record: the guard that was blocking new branches
+## 6. Record: the guard blocking new branches — contradicted, then corrected
 
-Measured 2026-12-13, first push of `fix/velocity-session-channels`. The pre-push guard's
-**new-branch** path built its diff with `git log -p --root "$local_sha"` — the branch's *entire*
-history — instead of the commits the remote does not have. Every first push therefore re-read every
-commit ever made, and blocked on content already public on the default branch: four `.env`-parser
-test fixtures (a synthetic 40-hex placeholder, repeated) introduced by commits that are ancestors of
-`origin/master`. Scanning only the unpushed commits returned **zero** matches.
+Two pushes, two code paths, and both records were true (measured 2026-12-13):
 
-The fix scopes the diff to `git rev-list "$local_sha" --not --remotes`, which still covers every
-commit being introduced and degrades to all reachable commits when no remotes are fetched — the
-fail-closed direction, unchanged. Proven with a fire/no-fire pair, per row 5: a synthetic secret in a
-new branch still BLOCKS, on both the filename arm and the content arm; a clean new branch PASSES.
+| push | path taken | result |
+|---|---|---|
+| first push of `fix/velocity-session-channels` — **new branch** | `git log -p --root "$local_sha"`, the branch's whole history | **BLOCKED** |
+| update to the same branch (`7989447`) | `git diff "$remote_sha" "$local_sha"` | **PASSED** |
 
-It mattered more than the false positive: a guard that blocks routine work teaches the bypass, and a
-bypass used routinely is a control nobody reads.
+The mechanism, measured on the real branch rather than argued:
+
+- proper range `master..HEAD` → **0** matching added lines
+- the commit-list form the hook actually runs, `git log -p --root $(git rev-list HEAD --not --remotes)`
+  → **4** matching lines, because `git log <sha>` walks ancestors and re-expands to exactly the
+  history the `--not --remotes` was meant to exclude.
+
+So rescoping the `rev-list` was necessary and **not sufficient**. The content arm still re-expands;
+only the filename arm at `pre-push:101–103` is per-commit and correct. Proven with five arms across
+three builds — pre-fix backup, current, and a per-commit reference: arms 1 and 4b **BLOCK on both
+real builds and PASS on the reference**, while arms 5b and 7 BLOCK on all three. The reference build
+exists so the green arm is demonstrably reachable; a probe that cannot go green is as useless as one
+that cannot go red.
+
+**Corrections to what this section previously claimed:**
+
+- the literal is **32 hex**, not 40 — `abcdef1234567890` repeated twice. A 40-hex value *cannot*
+  fire: `HEXRUN` excludes exactly 40 to stop git SHAs matching. The earlier description was
+  impossible on its face.
+- it is a `.env`-parser **test fixture**, in `src/http.rs` and `src/sources/fred.rs`, introduced by
+  `13beae5` and `184e890`, both ancestors of `origin/master` — already public before the branch
+  existed. The conclusion that the push introduced no new exposure stands.
+
+Probe: `~/.hermes/scripts/git-hooks/hookprobe.sh`, durable and next to the guard rather than in a
+scratch directory. It asserts the length of its own fixture, because the first revision used a
+31-character literal that the guard cannot see and therefore reported a clean sweep of a broken
+control.
+
+Content-arm rewrite handed to @coder: `pre-push:213` becomes a per-commit
+`git diff-tree -p --root --no-commit-id -r --unified=0 "$_c"`. The ledger row stays CONTRADICTED
+until the durable probe prints `RESULT: all arms as expected` against the live hook.
+
 
 ## 7. What this file deliberately does not do
 
