@@ -21,6 +21,15 @@ pub struct Config {
     pub analog_band: Vec<AnalogBand>,
     #[serde(default)]
     pub indicator: Vec<IndicatorCfg>,
+    /// Ids of channels whose DARKNESS is a different fact from missing weight.
+    ///
+    /// Added 2026-12-13. Coverage asks "how much weight answered"; this asks "did a question whose
+    /// darkness changes the reading go dark". Measured: `confidence` read `high` through a blackout of
+    /// the only channel that can see an insolvency, because 14 of 225 weight is 6% and a percentage
+    /// cannot rank questions. Declared at model level rather than per indicator because it is a
+    /// property of the QUESTION, not of the channel's calibration.
+    #[serde(default)]
+    pub critical_channels: Vec<String>,
     /// The four (or however many) QUESTIONS the model answers, declared here so the
     /// sub-scores are configurable rather than hard-coded. An indicator names one of
     /// these keys in its `group`.
@@ -459,6 +468,7 @@ mod tests {
                 low_below: 0.6,
                 high_above: 0.85,
             },
+            critical_channels: vec![],
             trend: TrendCfg::defaults(),
             gsadf: GsadfCfg::default(),
             analog: AnalogCfg {

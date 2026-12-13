@@ -657,6 +657,7 @@ mod tests {
                 id: i.id.clone(),
                 label: i.label.clone(),
                 weight: i.weight,
+                critical: false,
                 reason: "down".into(),
             })
             .collect();
@@ -706,6 +707,7 @@ mod tests {
                 measured_unscored: vec![],
                 gap_weight: 0.0,
                 gap_weight_pct: 0.0,
+                critical_dark: vec![],
                 unavailable,
                 notes: vec![],
             },

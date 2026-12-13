@@ -1435,13 +1435,20 @@ table.exp th {{ white-space:nowrap; letter-spacing:.3px; padding-left:6px; paddi
 /* THE ANSWER BAND — the number and its qualifiers, first thing on the page. */
 .answer { display:flex; align-items:center; gap:14px; margin:14px 0 18px; padding:12px 16px;
   border:1px solid #d8d8d8; border-radius:10px; background:#fafafa; }
-.answer-n { font-size:34px; font-weight:700; line-height:1; }
-.answer-n small { font-size:12px; font-weight:400; color:#666; }
-.answer-t { font-size:14px; line-height:1.45; }
-.answer-s { font-size:12px; color:#666; margin-top:2px; }
+.answer-n { font-size:19px; font-weight:600; line-height:1; color:#555; }
+.answer-n small { font-size:11px; font-weight:400; color:#888; }
+.answer-t { font-size:13px; line-height:1.5; }
+/* THE PAIR OWNS ITS ROW AND ITS SIZE. Measured 2026-12-13: the index was 34px and the pair 14px,
+   so the eye ranked the demoted scalar above the answer before reading a word, and a sentence had
+   to argue against the typography. The hierarchy is now in the pixels: pair 22px, index 19px. */
+/* THE HERO IS THE PAIR, SO IT MUST RENDER LARGER THAN THE INDEX. */
+.answer-pair { font-size:22px; line-height:1.35; margin-top:8px; }
+.answer-blind { font-size:13px; line-height:1.5; margin-top:8px; color:#444; }
+.answer-s { font-size:12px; color:#666; margin-top:6px; }
 @media (prefers-color-scheme: dark) {
   .answer { background:#1b1b1b; border-color:#3a3a3a; }
   .answer-n small, .answer-s { color:#aaa; }
+  .answer-blind { color:#ccc; }
 }
 "#;
 
@@ -1588,38 +1595,45 @@ pub fn render(r: &Report) -> String {
     };
     let blind = {
         let dq = &r.data_quality;
-        // MASS WITHOUT IDENTITY IS NOT AN ANSWER. Measured 2026-12-13: the hero could say "14.0 of
-        // 225 weight missing" while the reader could not tell a dead Wikipedia feed from the whole
-        // insolvency channel going dark for 28 consecutive runs. The ids are already in `gaps`.
-        let heaviest = dq
-            .gaps
-            .iter()
-            .max_by(|a, b| a.weight.partial_cmp(&b.weight).unwrap_or(std::cmp::Ordering::Equal));
-        let named = match heaviest {
-            Some(g) => format!(
-                " Largest single gap: <b>{}</b> (weight {:.1}) — {}.",
-                esc(&g.label),
-                g.weight,
-                if dq.gaps.len() > 1 {
-                    format!("{} other gap(s) listed below", dq.gaps.len() - 1)
+        // MASS WITHOUT IDENTITY IS NOT AN ANSWER, and two renderers of one fact is two answers:
+        // measured 2026-12-13, this branch said "nothing" while the JSON headline printed -0.00%.
+        // Both now read the same `GapFacts`.
+        let f = crate::report::gap_facts(
+            dq.total_weight,
+            dq.gap_weight,
+            &dq.gaps,
+            dq.retired.len(),
+        );
+        let named = match &f.heaviest {
+            Some((label, w)) => format!(
+                " {}: <b>{}</b> (weight {:.1}) — {}.",
+                if f.heaviest_critical {
+                    "CRITICAL GAP — an event channel is dark"
+                } else {
+                    "Largest single gap"
+                },
+                esc(label),
+                w,
+                if f.others > 0 {
+                    format!("{} other gap(s) listed below", f.others)
                 } else {
                     "the only gap in this reading".to_string()
                 }
             ),
             None => String::new(),
         };
-        if dq.gap_weight > 0.0 {
+        if f.weight > 0.0 {
             format!(
                 "<div class='answer-blind'>MISSING FROM THIS READING: <b>{:.1} of {:.0} weight \
                  ({:.2}%)</b>, plus {} retired channel(s) at weight zero by decision.{named} \
                  Coverage is not knowledge.</div>",
-                dq.gap_weight, dq.total_weight, dq.gap_weight_pct, dq.retired.len()
+                f.weight, f.total, f.pct, f.retired
             )
         } else {
             format!(
                 "<div class='answer-blind'>MISSING FROM THIS READING: <b>nothing</b> — all {:.0} \
                  weight answered, with {} retired channel(s) at weight zero by decision.</div>",
-                dq.total_weight, dq.retired.len()
+                f.total, f.retired
             )
         }
     };
@@ -2508,10 +2522,97 @@ mod tests {
         // is missing but not WHICH channel cannot tell a dead pageview feed from an insolvency
         // channel that has been dark for 28 consecutive runs.
         assert!(
-            h.contains("Largest single gap: <b>distress_events</b>"),
-            "the heaviest gap must be named, not just weighed: {h}"
+            h.contains("CRITICAL GAP") && h.contains("<b>distress_events</b>"),
+            "the heaviest gap must be named, and an event channel must be marked as one: {h}"
         );
     }
+
+    #[test]
+    fn a_critical_gap_outranks_a_heavier_ordinary_one() {
+        // WEIGHT IS THE WRONG RANK. `opposition_pressure` (w 8) outweighs `distress_events` (w 6), but
+        // losing the insolvency channel is the material fact. Measured 2026-12-13: the hero named
+        // Opposition pressure while the channel that can see a failure was the one that was dark.
+        let item = |id: &str, w: f64, critical: bool| crate::model::UnavailableItem {
+            id: id.into(),
+            label: id.into(),
+            weight: w,
+            reason: "down".into(),
+            critical,
+        };
+        let gaps = vec![item("opposition_pressure", 8.0, true), item("heavier_level", 20.0, false)];
+        let f = crate::report::gap_facts(225.0, 28.0, &gaps, 0);
+        let (label, weight) = f.heaviest.clone().expect("a gap");
+        assert!(f.heaviest_critical, "the critical channel must be selected");
+        assert_eq!(label, "opposition_pressure");
+        assert!(
+            weight < 20.0,
+            "and it must be selected DESPITE weighing less than the level channel"
+        );
+        assert_eq!(f.critical_dark, 1);
+    }
+
+    #[test]
+    fn the_gap_sentence_is_one_fact_in_two_renderers() {
+        // THE DEFECT: at full coverage the HTML said "nothing" and the JSON headline printed
+        // "-0.0 of that weight is missing (-0.00%)". Two renderers computed one fact inline and
+        // disagreed, because only one of them had a zero branch. Both now read GapFacts.
+        let r = report_with_sub_scores(vec![
+            reading("capex_vs_cashflow", 14.0, 50.0, "strain"),
+            unavailable("distress_events", 6.0, "strain"),
+        ]);
+        let dq = &r.data_quality;
+        let f = crate::report::gap_facts(dq.total_weight, dq.gap_weight, &dq.gaps, dq.retired.len());
+        let text = crate::report::gap_summary_text(&f);
+        let hero_html = hero(&render(&r)).to_string();
+        let weight = format!("{:.1}", f.weight);
+        assert!(f.weight > 0.0, "fixture must have a real gap");
+        assert!(text.contains(&weight), "headline states the mass: {text}");
+        assert!(
+            hero_html.contains(&weight),
+            "hero states the same mass: {hero_html}"
+        );
+        // The heaviest gap is named in both.
+        let (label, _) = f.heaviest.clone().expect("a heaviest gap");
+        assert!(text.contains(&label), "headline names it: {text}");
+        assert!(hero_html.contains(&label), "hero names it: {hero_html}");
+
+        // ZERO BRANCH — the one that produced the signed zero.
+        let none = crate::report::gap_facts(225.0, 0.0, &[], 3);
+        let zero = crate::report::gap_summary_text(&none);
+        assert!(zero.contains("nothing is missing"), "{zero}");
+        assert!(
+            !zero.contains("-0.0") && !zero.contains("-0.00"),
+            "a signed zero is not a measurement: {zero}"
+        );
+
+        let mut cleared = r.clone();
+        cleared.data_quality.gap_weight = 0.0;
+        cleared.data_quality.gaps.clear();
+        let h2 = hero(&render(&cleared)).to_string();
+        assert!(h2.contains("<b>nothing</b>"), "{h2}");
+    }
+
+    #[test]
+    fn the_pair_renders_larger_than_the_index_it_ranks_beneath_it() {
+        // ARCHITECT'S §3 HIERARCHY PROPERTY, mechanically: a quantity called a trend reference may not
+        // be the largest type on the page. Before this, .answer-n was 34px against .answer-pair 14px.
+        let css = style_block();
+        let size = |sel: &str| -> f64 {
+            let start = css.find(sel).unwrap_or_else(|| panic!("{sel} must exist"));
+            let frag = &css[start..start + 120];
+            let f = frag.find("font-size:").expect("a font-size");
+            let rest = &frag[f + 10..];
+            let end = rest.find("px").expect("px");
+            rest[..end].trim().parse().expect("number")
+        };
+        let index = size(".answer-n {");
+        let pair = size(".answer-pair {");
+        assert!(
+            pair >= index,
+            "the pair ({pair}px) must not render smaller than the index it ranks beneath ({index}px)"
+        );
+    }
+
 
     #[test]
     fn the_sub_question_card_scores_each_group_separately() {

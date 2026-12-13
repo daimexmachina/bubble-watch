@@ -564,6 +564,14 @@ pub struct UnavailableItem {
     pub label: String,
     pub weight: f64,
     pub reason: String,
+    /// True when this channel answers a question whose darkness changes the reading's meaning
+    /// (an EVENT channel), as opposed to one that merely leaves weight unmeasured.
+    ///
+    /// Added 2026-12-13. Weight is the wrong rank for a gap: `opposition_pressure` (w 8) outranks
+    /// `distress_events` (w 6) by weight, but losing the insolvency channel is the material fact and a
+    /// pageview feed going dark is not. Gaps rank criticality first, then weight.
+    #[serde(default)]
+    pub critical: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -594,6 +602,14 @@ pub struct DataQuality {
     /// `gap_weight` as a percentage of `total_weight`.
     #[serde(default)]
     pub gap_weight_pct: f64,
+    /// Ids of CRITICAL channels that produced no reading this run.
+    ///
+    /// Separate from `coverage` and from `confidence` on purpose: coverage asks "how much weight
+    /// answered", this asks "did a question whose darkness changes the reading go dark". Measured
+    /// 2026-12-13, `confidence` read `high` through a blackout of the only channel that can see an
+    /// insolvency, because 14 of 225 weight is 6% and coverage cannot rank questions.
+    #[serde(default)]
+    pub critical_dark: Vec<String>,
     pub notes: Vec<String>,
 }
 

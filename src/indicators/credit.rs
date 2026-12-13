@@ -799,6 +799,7 @@ mod tests {
                 low_below: 0.6,
                 high_above: 0.85,
             },
+            critical_channels: vec![],
             trend: TrendCfg::defaults(),
             gsadf: GsadfCfg::default(),
             analog: AnalogCfg {

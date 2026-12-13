@@ -322,6 +322,7 @@ pub fn build_with_history(
             id: r.id.clone(),
             label: r.label.clone(),
             weight: r.weight,
+            critical: cfg.critical_channels.contains(&r.id),
             reason: match &r.reading {
                 Reading::Unavailable { reason } => reason.clone(),
                 _ => String::new(),
@@ -345,6 +346,21 @@ pub fn build_with_history(
         .iter()
         .filter(|r| r.weight <= 0.0 && r.reading.is_available())
         .map(|r| r.id.clone())
+        .collect();
+
+    // Split once, used by the artifact, the hero and the headline — three renderers of one fact.
+    let gaps: Vec<UnavailableItem> = unavailable.iter().filter(|u| u.weight > 0.0).cloned().collect();
+    let retired: Vec<UnavailableItem> = unavailable
+        .iter()
+        .filter(|u| u.weight <= 0.0)
+        .cloned()
+        .collect();
+    // Which CRITICAL channels are dark. Separated from coverage because coverage cannot rank
+    // questions: 14 of 225 weight is 6% whether it is two event channels or a pageview feed.
+    let critical_dark: Vec<String> = gaps
+        .iter()
+        .filter(|g| g.critical)
+        .map(|g| g.id.clone())
         .collect();
 
     let sources = crate::sources::source_health(obs);
@@ -685,33 +701,19 @@ pub fn build_with_history(
             let band = phase_fragility_note(band_margin.as_ref(), coverage);
             format!(
                 "Composite bubble-stress {:.1}/100 ({} phase) on {:.0}% weighted coverage, {} \
-                 confidence. {} of {} weight available; {:.1} of that weight is missing ({:.2}%){} — \
-                 retired or deliberately unscored channels are counted separately, not as gaps.{}{}{}{}{}",
+                 confidence. {} of {} weight available; {}{}{}{}{}{}",
                 c,
                 phase.id(),
                 coverage * 100.0,
                 confidence,
                 available_weight,
                 total_weight,
-                gap_weight,
-                if total_weight > 0.0 {
-                    100.0 * gap_weight / total_weight
-                } else {
-                    0.0
-                },
-                if unavailable.iter().any(|u| u.weight > 0.0) {
-                    format!(
-                        " ({})",
-                        unavailable
-                            .iter()
-                            .filter(|u| u.weight > 0.0)
-                            .map(|u| u.id.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    )
-                } else {
-                    String::new()
-                },
+                gap_summary_text(&gap_facts(
+                    total_weight,
+                    gap_weight,
+                    &gaps,
+                    retired.len(),
+                )),
                 band,
                 split,
                 fresh,
@@ -768,8 +770,8 @@ pub fn build_with_history(
             total_weight,
             available_weight,
             coverage,
-            gaps: unavailable.iter().filter(|u| u.weight > 0.0).cloned().collect(),
-            retired: unavailable.iter().filter(|u| u.weight <= 0.0).cloned().collect(),
+            gaps,
+            retired,
             measured_unscored,
             gap_weight,
             gap_weight_pct: if total_weight > 0.0 {
@@ -777,6 +779,7 @@ pub fn build_with_history(
             } else {
                 0.0
             },
+            critical_dark,
             unavailable,
             notes: vec![
                 "Unavailable indicators are never imputed, defaulted, or scored.".into(),
@@ -865,6 +868,100 @@ fn freshness_note(f: Option<&crate::history::Freshness>) -> String {
         f.frozen_indicators,
         f.frozen_indicators + f.live_indicators
     )
+}
+
+/// What `data_quality` says about missing weight, reduced to the facts both renderers need.
+///
+/// WHY THIS EXISTS. Measured 2026-12-13: the HTML said "MISSING … nothing" at full coverage while the
+/// JSON headline, computing the same fact inline, printed `-0.0 of that weight is missing (-0.00%)`.
+/// Two renderers, one struct, two answers — and the signed zero read as a result. The facts are
+/// derived once here so a branch cannot exist in one renderer and not the other.
+pub(crate) struct GapFacts {
+    pub total: f64,
+    pub weight: f64,
+    pub pct: f64,
+    pub retired: usize,
+    pub heaviest: Option<(String, f64)>,
+    /// Whether `heaviest` is a critical (event) channel, which outranks weight.
+    pub heaviest_critical: bool,
+    pub critical_dark: usize,
+    pub others: usize,
+}
+
+pub(crate) fn gap_facts(
+    total: f64,
+    gap_weight: f64,
+    gaps: &[crate::model::UnavailableItem],
+    retired: usize,
+) -> GapFacts {
+    // `-0.0` and floating dust are not gaps. Half a thousandth of a weight point is below the
+    // resolution of every figure this report prints, so it renders as nothing rather than as a
+    // negative quantity.
+    let weight = if gap_weight > 5e-4 { gap_weight } else { 0.0 };
+    // CRITICALITY FIRST, THEN WEIGHT. A dark event channel is the material fact even when a heavier
+    // level channel is also missing: losing `distress_events` means the report cannot see a failure,
+    // while losing a pageview feed means it cannot see attention. Those are not the same loss.
+    let heaviest = gaps
+        .iter()
+        .max_by(|a, b| {
+            a.critical
+                .cmp(&b.critical)
+                .then(
+                    a.weight
+                        .partial_cmp(&b.weight)
+                        .unwrap_or(std::cmp::Ordering::Equal),
+                )
+        })
+        .map(|g| (g.label.clone(), g.weight, g.critical));
+    GapFacts {
+        total,
+        weight,
+        pct: if total > 0.0 { 100.0 * weight / total } else { 0.0 },
+        retired,
+        heaviest: heaviest.as_ref().map(|(l, w, _)| (l.clone(), *w)),
+        heaviest_critical: heaviest.map(|(_, _, c)| c).unwrap_or(false),
+        critical_dark: gaps.iter().filter(|g| g.critical).count(),
+        others: gaps.len().saturating_sub(1),
+    }
+}
+
+/// The plain-text form of the gap statement, for the machine headline.
+pub(crate) fn gap_summary_text(f: &GapFacts) -> String {
+    if f.weight > 0.0 {
+        let named = match &f.heaviest {
+            Some((label, w)) => format!(
+                " {}: {} (weight {:.1}).",
+                if f.heaviest_critical {
+                    "CRITICAL GAP — an event channel is dark"
+                } else {
+                    "Largest single gap"
+                },
+                label,
+                w
+            ),
+            None => String::new(),
+        };
+        format!(
+            "{:.1} of {:.0} weight is missing ({:.2}%){}, and {} retired or deliberately unscored \
+             channel(s) are counted separately, not as gaps.{}",
+            f.weight,
+            f.total,
+            f.pct,
+            if f.others > 0 {
+                format!(", with {} further gap(s) listed below", f.others)
+            } else {
+                String::new()
+            },
+            f.retired,
+            named
+        )
+    } else {
+        format!(
+            "nothing is missing — all {:.0} weight answered, with {} retired or deliberately \
+             unscored channel(s) counted separately.",
+            f.total, f.retired
+        )
+    }
 }
 
 /// The machine-readable counterpart of the hero's phase qualifier.

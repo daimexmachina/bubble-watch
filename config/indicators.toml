@@ -79,6 +79,14 @@
 #       multi-method principle behind reporting two methods that may disagree.
 # ---------------------------------------------------------------------------
 
+# CHANNELS WHOSE DARKNESS IS NOT JUST MISSING WEIGHT.
+#
+# `confidence` is a band on coverage, so it cannot tell 6 weight of pageviews from 6 weight of the only
+# channel that can see a company failing. Measured 2026-12-13: `high` printed through a blackout of
+# `distress_events`. These ids are reported in `data_quality.critical_dark` and rank FIRST in the hero's
+# gap line, ahead of heavier level channels, because losing them changes what the reading can mean.
+critical_channels = ["distress_events", "opposition_pressure"]
+
 [meta]
 # METHODOLOGY CHANGED 2026-09-20 — schema_version 2.0 -> 2.1.
 #
