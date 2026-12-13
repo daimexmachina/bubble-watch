@@ -1556,9 +1556,13 @@ pub fn render(r: &Report) -> String {
         .as_ref()
         .and_then(|v| v.movers.first())
         .map(|m| {
+            // TWO QUANTITIES, ONE BARE NUMBER. Measured 2026-12-13: the hero printed
+            // `gpu_rents -0.3` while the console printed `-11.0 stress (-0.31 on the score)` — the
+            // same channel, a 37x difference, and the hero gave the reader no unit to tell them apart.
             format!(
-                " · biggest mover: {} {:+.1}",
+                " · biggest mover: {} {:+.1} stress ({:+.2} on the index)",
                 esc(&m.id),
+                m.delta,
                 m.contribution
             )
         })
@@ -1584,11 +1588,31 @@ pub fn render(r: &Report) -> String {
     };
     let blind = {
         let dq = &r.data_quality;
+        // MASS WITHOUT IDENTITY IS NOT AN ANSWER. Measured 2026-12-13: the hero could say "14.0 of
+        // 225 weight missing" while the reader could not tell a dead Wikipedia feed from the whole
+        // insolvency channel going dark for 28 consecutive runs. The ids are already in `gaps`.
+        let heaviest = dq
+            .gaps
+            .iter()
+            .max_by(|a, b| a.weight.partial_cmp(&b.weight).unwrap_or(std::cmp::Ordering::Equal));
+        let named = match heaviest {
+            Some(g) => format!(
+                " Largest single gap: <b>{}</b> (weight {:.1}) — {}.",
+                esc(&g.label),
+                g.weight,
+                if dq.gaps.len() > 1 {
+                    format!("{} other gap(s) listed below", dq.gaps.len() - 1)
+                } else {
+                    "the only gap in this reading".to_string()
+                }
+            ),
+            None => String::new(),
+        };
         if dq.gap_weight > 0.0 {
             format!(
                 "<div class='answer-blind'>MISSING FROM THIS READING: <b>{:.1} of {:.0} weight \
-                 ({:.2}%)</b>, plus {} retired channel(s) at weight zero by decision. Coverage is \
-                 not knowledge.</div>",
+                 ({:.2}%)</b>, plus {} retired channel(s) at weight zero by decision.{named} \
+                 Coverage is not knowledge.</div>",
                 dq.gap_weight, dq.total_weight, dq.gap_weight_pct, dq.retired.len()
             )
         } else {
@@ -1604,20 +1628,27 @@ pub fn render(r: &Report) -> String {
     // and it may not render as one.
     let (phase_hero, phase_card) = match &r.band_margin {
         Some(b) if b.fragile => (
+            // THE MARGIN IS MEASURED AT A COVERAGE. Measured 2026-12-13: three runs of the same
+            // archive, same day, gave 8.4 / 8.9 / 9.7 pts depending only on which sources answered.
+            // Printing the distance without its condition is the same defect as the scalar it
+            // replaces, one layer down.
             format!(
-                "<b>{} — UNSTABLE</b>: {:.1} pts from the {} boundary against {:.1} pts of \
-                 demonstrated model drift, so a model edit alone could move this label. It is \
-                 computed from the averaged index, not from the pair.",
+                "<b>{} — UNSTABLE</b>: {:.1} pts at {:.0}% coverage from the {} boundary against \
+                 {:.1} pts of demonstrated model drift, so a model edit alone could move this label. \
+                 The margin moves with coverage and is computed from the averaged index, not from \
+                 the pair.",
                 esc(&r.phase),
                 b.margin,
+                r.coverage * 100.0,
                 esc(&b.boundary),
                 b.model_drift
             ),
             format!(
-                "{} — unstable ({:.1} &lt; {:.1} drift)",
+                "{} — unstable ({:.1} &lt; {:.1} drift, at {:.0}% coverage)",
                 esc(&r.phase),
                 b.margin,
-                b.model_drift
+                b.model_drift,
+                r.coverage * 100.0
             ),
         ),
         _ => (format!("<b>{}</b>", esc(&r.phase)), esc(&r.phase)),
@@ -2372,6 +2403,41 @@ mod tests {
             h.contains("10.9"),
             "the drift the margin is measured against must be printed: {h}"
         );
+        // THE MARGIN IS MEASURED AT A COVERAGE. Three runs of the same archive and day gave
+        // 8.4 / 8.9 / 9.7 depending only on which sources answered, so an unconditional distance is
+        // the same defect as the unconditional scalar it replaces.
+        let cond = format!("{:.0}% coverage", r.coverage * 100.0);
+        assert!(
+            h.contains(&cond),
+            "the margin must carry the coverage it was computed at ({cond}): {h}"
+        );
+    }
+
+    #[test]
+    fn the_machine_headline_carries_the_same_qualifier_as_the_hero() {
+        // `headline` is what every dashboard and series.csv reader consumes. Qualifying only the
+        // HTML leaves the bare claim one layer down, which is where this thread found it last.
+        let fragile = crate::phase::BandMargin {
+            margin: 8.4,
+            boundary: "early/mid (35.0)".into(),
+            model_drift: 10.9,
+            fragile: true,
+        };
+        let note = crate::report::phase_fragility_note(Some(&fragile), 0.987);
+        assert!(note.contains("FRAGILE"), "{note}");
+        assert!(note.contains("8.4"), "{note}");
+        assert!(note.contains("99% coverage"), "the condition must travel: {note}");
+
+        let stable = crate::phase::BandMargin {
+            fragile: false,
+            ..fragile
+        };
+        assert_eq!(
+            crate::report::phase_fragility_note(Some(&stable), 0.987),
+            "",
+            "a stable label must not be qualified in the machine headline either"
+        );
+        assert_eq!(crate::report::phase_fragility_note(None, 0.987), "");
     }
 
     #[test]
@@ -2407,6 +2473,10 @@ mod tests {
             "the hero must name the first-ranked mover: {h}"
         );
         assert!(
+            h.contains("stress (") && h.contains("on the index)"),
+            "the mover must carry BOTH units — the stress delta and the index points: {h}"
+        );
+        assert!(
             !h.contains("biggest mover: credit_hy"),
             "and must not name another one beside it: {h}"
         );
@@ -2433,6 +2503,13 @@ mod tests {
         assert!(
             h.contains("1 retired channel"),
             "retirements are counted separately from gaps: {h}"
+        );
+        // MASS WITHOUT IDENTITY. `data_quality.gaps` holds the ids; a reader who is told 6.0 weight
+        // is missing but not WHICH channel cannot tell a dead pageview feed from an insolvency
+        // channel that has been dark for 28 consecutive runs.
+        assert!(
+            h.contains("Largest single gap: <b>distress_events</b>"),
+            "the heaviest gap must be named, not just weighed: {h}"
         );
     }
 

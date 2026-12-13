@@ -1762,7 +1762,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn observations_drop_carried_weekend_rows() {
         // The timer runs daily, so the archive holds a row for every calendar day, but Saturday and
         // Sunday carry Friday's closes: measured 2026-11-07 the weekend row moved the composite -0.50,

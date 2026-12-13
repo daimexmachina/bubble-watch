@@ -679,10 +679,14 @@ pub fn build_with_history(
             let split = question_split_note(&sub_scores);
             let fresh = freshness_note(freshness.as_ref());
             let vel = velocity_note(velocity.as_ref());
+            // THE MACHINE HEADLINE CARRIES THE SAME QUALIFIER AS THE HERO. `headline` is what every
+            // dashboard and `series.csv` reader sees, so a phase claim that is qualified only in HTML
+            // is a bare claim one layer down. Measured 2026-12-12: band_margin 8.4 against drift 10.9.
+            let band = phase_fragility_note(band_margin.as_ref(), coverage);
             format!(
                 "Composite bubble-stress {:.1}/100 ({} phase) on {:.0}% weighted coverage, {} \
                  confidence. {} of {} weight available; {:.1} of that weight is missing ({:.2}%){} — \
-                 retired or deliberately unscored channels are counted separately, not as gaps.{}{}{}{}",
+                 retired or deliberately unscored channels are counted separately, not as gaps.{}{}{}{}{}",
                 c,
                 phase.id(),
                 coverage * 100.0,
@@ -708,6 +712,7 @@ pub fn build_with_history(
                 } else {
                     String::new()
                 },
+                band,
                 split,
                 fresh,
                 vel,
@@ -860,6 +865,29 @@ fn freshness_note(f: Option<&crate::history::Freshness>) -> String {
         f.frozen_indicators,
         f.frozen_indicators + f.live_indicators
     )
+}
+
+/// The machine-readable counterpart of the hero's phase qualifier.
+///
+/// `headline` is what every dashboard and `series.csv` reader consumes, so a phase claim qualified
+/// only in HTML is still a bare claim one layer down. Fragile only: when the margin sits outside
+/// demonstrated model drift the plain phase is the honest rendering and this returns nothing.
+pub(crate) fn phase_fragility_note(
+    band: Option<&crate::phase::BandMargin>,
+    coverage: f64,
+) -> String {
+    match band.filter(|b| b.fragile) {
+        Some(b) => format!(
+            " PHASE LABEL FRAGILE: {:.1} pts at {:.0}% coverage from the {} boundary against {:.1} \
+             pts of demonstrated model drift — the label could change from a model edit alone, so it \
+             is a location on a scale, not a classification.",
+            b.margin,
+            coverage * 100.0,
+            b.boundary,
+            b.model_drift
+        ),
+        None => String::new(),
+    }
 }
 
 /// Say how fast the inputs are moving, and name the largest movers.
