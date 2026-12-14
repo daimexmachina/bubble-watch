@@ -76,10 +76,33 @@ number: **`as_of` cannot be used as a reproducibility key**, and "two runs of th
 not a well-formed identity until a payload hash exists. It also means no byte-comparison across runs
 is safe without quantisation, which is why the 2dp rule is load-bearing rather than cosmetic.
 
-**Related, and currently accurate but undefined:** `frozen` means `as_of` unchanged, not value
-pinned. Measured across the same two runs, all ten channels on the frozen list were byte-identical
-and the only drifting channel (`breadth`) was not on it. The label is not lying; the artifact simply
-never says what it means, and a reader will infer the stronger claim.
+**And the artifact cannot identify itself.** No report carries a commit, a binary hash, or a cache
+identity — a grep for `build|commit|tree|fingerprint` keys returns only indicator names. So when two
+artifacts disagree on a single channel, neither file can establish that the same code produced them,
+and a determinism control run on today's binary cannot be extended backwards to yesterday's. A run
+can currently be *described*; it cannot be *identified*.
+
+**What a cache state is worth, measured.** Same day, same archive, two artifacts whose difference is
+which cache entries existed when they ran:
+
+```
+bb9920fe   43.916346   0.9378      (CourtListener entries absent)
+1c9b9150   42.910751   0.9867      (entries present)
+```
+
+A **~1.0-point swing** — about 12% of the band margin, and roughly six orders of magnitude larger
+than the 1.7e-7 quantisation defect that started the investigation. Quantising to 2dp makes a
+*rendered* comparison sane; only a pinned cache plus a build stamp make a *reported* comparison
+meaningful. The fix is additive: `build { commit, binary_sha256, cache_dir, cache_digest }`, where
+`cache_digest` is derived from the **content** of the responses actually read (hash each payload, sort
+the hashes, combine), never from `(path, mtime, size)` — a stat-based digest cannot see a changed
+value at constant size, and would certify as identical the very pair it exists to distinguish.
+
+**Related, and accurate but undefined:** `frozen` means `as_of` unchanged, not value pinned.
+Measured across two runs three minutes apart, all ten channels on the frozen list were byte-identical
+and the only drifting channel (`breadth`) was not on it. A third reader's control run reproduced the
+same ten ids. The label is not lying — the artifact simply never says what it means, so a reader will
+infer the stronger claim.
 
 ## 4. Tracked elsewhere, deliberately not duplicated
 
