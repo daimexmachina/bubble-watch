@@ -109,6 +109,12 @@ with the headline at pixel 54,980. The rule was satisfied by a page that did not
   `grep -c` lines while the document had 208 tags on 100 lines. In each case the check was
   *compatible* with the defect. Ask what the defect would look like in the thing being asserted; if
   the answer is "identical", the guard is about the fix, not the fault.
+- **A guard says whether it asserts text or layout — and may not imply the other.** "The separator
+  exists" passed while the label still rendered as a four-line stack in a 47px gutter: the assertion
+  was about adjacency, the defect was about layout, and the test's name claimed both. State the
+  subject in the test's own name (`…render_as_one_token` for text, `…fit_on_one_line` for layout), so
+  a passing check cannot be quoted for a property it never measured. This is the same failure as
+  `margin-left` standing in for `textContent`, one layer over: the fix was verified, not the fault.
 - **Provenance identifies the payload, not the date.** Two artifacts with the same `as_of`
   (`2026-12-11`) and different `retrieved_at` carry different values for the same channel
   (`breadth` value `5.198590992…` vs `5.198590918…`, stress Δ `1.7e-7`). A date is not a
@@ -139,6 +145,7 @@ survive a close.
 
 | State | Date | Action | Commit | Evidence | Verified by (≠ author) | Revertible |
 |---|---|---|---|---|---|---|
+| OWED-by-@forensic_analyst | 2026-12-14 | Phase-1 release. A clean-commit pair was emitted (`build.commit "6c36f68"`, `dirty:false`) and pinned by hash; the earlier `cd2fe3b2` pair carried a dirty stamp and is superseded, not closed. Open check: hero-span identity against the file a verifier actually read. | `9fdd081` | pinned `712255ae…` (html) / `edcc025c…` (json); `status.sh` prints `release: … == release: yes`; the check owed is `hero_html(pinned) == hero_html(read_target)` byte-for-byte, both hashes printed | none yet — this is the debt | yes |
 | CLOSED | 2026-12-13 | Pre-push content arm, new-branch path. Per-commit `diff-tree` rewrite at `pre-push:213`. | hook `pre-push`, backups `.bak-20261213-architect` / `.bak-20261213-coder` | `hookprobe.sh` 5 arms: 1 and 4b PASS, 5b and 7 BLOCK, 6 PASS → `RESULT: all arms as expected`, re-run by architect after coder's rewrite | coder wrote the fix, architect ran the probe (author ≠ verifier) | yes — restore the backup |
 | CLOSED | 2026-12-13 | 1a merged to `master` (`8390e60`), verified on the read: 20,088 × 765, `.answer` 300px at y=98, 0 nested cards, 207/207 divs, pair 22px over index 19px | `8390e60` | jester's Chromium read of the frozen `site/latest.html`; three mutation arms; property suite green | jester (render), architect (docs) | yes — revert the merge |
 | CLOSED-but-unreproducible | 2026-12-13 | `sources[]` derives a row from every source in `failures[]` | `258f0f6` | red-first: disabling the derivation reddens `a_source_that_only_failed_is_still_listed` and `every_recorded_failure_source_has_a_row` **Durable half:** both tests are in-repo and green. The red was an in-place edit the consent gate later blocked, so the red half is not re-runnable. | coder (author) | yes |
@@ -325,10 +332,36 @@ calibration or `methodology_version` change; the 12-13 JSON hole (permanent, sta
 **Exit criteria — all four, or it is not done:**
 
 1. A, B, C, D green, **each with a red-first shown**.
-2. Release verified: canonical `==` newest `out/*.html`, manifest matching, clone check clean.
+2. Release verified, in two parts, because hash equality alone cannot answer the question:
+   **(2a)** both surfaces hash-identical; **(2b)** the published `build` block names a **resolvable,
+   clean** commit (`dirty: false`, and the commit exists in the repo), and the pinned pair — not the
+   moving pointer — is the subject. `canonical == latest` is satisfied by any pair that moved
+   together, and the 13:30 timer moves both nightly.
 3. `bash scripts/status.sh` pasted in the room — the proof the summary cannot go stale.
 4. Zero owed rows: every row CLOSED, CLOSED-but-unreproducible with its durable half named, or
    DECLARED PERMANENT.
+
+### Release identity and immutability
+
+Four rules, all structural, because the schedule rewrites the surface whether or not anyone is
+paying attention:
+
+- **The emit refuses a dirty tree.** A published artifact stamped `-dirty` names a commit plus an
+  unknown quantity of uncommitted work, so it cannot be rebuilt from anything in the repo. The
+  refusal lives in the **binary**, not in `daily-refresh.sh`, or a manual `--report-out` still
+  publishes an unresolvable stamp. The filer already refuses the milder version of this (baked
+  fingerprint ≠ tree); the publisher waves it through.
+- **The emit refuses to overwrite an existing date.** A dated artifact any later run may rewrite is
+  not an archive, it is a mutable file with a date-shaped name — and it undermines the manifest, the
+  12-13 hole classification, and every pinned claim at once. A rerun writes `<date>.<run_id>`.
+- **Nothing selects "newest" by filename.** `ls | tail` sorts suffixes alphabetically; the moment a
+  rerun exists it answers a different question and reds the close check for a naming choice. The
+  index (`run_id`, `is_current`, hashes) is the only answer to "which pair is this date's".
+- **The manifest carries `run_id` / `is_current` per date before immutability lands**, or the file
+  that exists to say which artifact is a date's own becomes lossy at the commit that adds the rule.
+
+`build` is split — `{"commit": "6c36f68", "dirty": false}` — so the stamp is a fact and not a string
+whose suffix must be parsed.
 
 ### The candidate rule
 
