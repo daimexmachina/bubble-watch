@@ -201,6 +201,20 @@ is **CLOSED-but-unreproducible**, which is a real state and not a euphemism.
 Three of seven rows were passing on a quote. That is roughly the rate at which this cycle's other
 defects appeared, which is why the fourth state exists rather than being written off as pedantry.
 
+**Known limitation of the v1 detector, queued not patched.** `tests/no_machine_paths.rs` bans two
+literal shapes (`/home/`, `{$,~}/.hermes/profiles`), so it certifies *the absence of two strings*
+rather than *the presence of a derivation*. `REPO="$(pwd)"` passes it today and resolves the
+**invoker's** directory — `cd /tmp && bash …/redfirst_stress.sh` would build a worktree of `/tmp`. Two
+further facts the ban cannot see: the tree now carries **two derivation idioms**
+(`git rev-parse --show-toplevel` in the four scripts fixed on 2026-12-14, `$(cd "$(dirname
+"${BASH_SOURCE[0]}")/.." && pwd)` in `archive-backup.sh` and `falsify.sh`) which are not equivalent —
+the git form requires a checkout and a `git` binary, and `serve.sh` / `daily-refresh.sh` acquired that
+requirement in the fix where the old absolute default had none; and a blanket `~/` ban would be
+wrong, because a *user configuration* file may legitimately be machine-local in a way a checkout
+never is. The v2 rule, for the next cycle: assert that every path-taking script contains one named
+accepted derivation or an explicit `${1:?usage…}` requirement, plus one behavioural arm that runs
+each script from a foreign cwd. Nothing here reopens this cycle.
+
 **Named, not fixed, in this cycle** (each would be a new change under a closed ledger):
 
 - `hero_depth.py` belongs in `scripts/`, beside `hookprobe.sh` — that move is the precedent.
@@ -261,14 +275,18 @@ that cannot go red.
   `13beae5` and `184e890`, both ancestors of `origin/master` — already public before the branch
   existed. The conclusion that the push introduced no new exposure stands.
 
-Probe: `~/.hermes/scripts/git-hooks/hookprobe.sh`, durable and next to the guard rather than in a
-scratch directory. It asserts the length of its own fixture, because the first revision used a
+Probe: `scripts/hookprobe.sh`, run as `bash scripts/hookprobe.sh <hooks-dir>`. The target is a
+**required** argument, not a default, because the subject — the pre-push guard — lives outside every
+repository: deriving a path from the checkout would aim the probe at a clone that contains no
+`pre-push` and report `all arms as expected` about an empty directory. An earlier revision of this
+paragraph cited a profile-cache path as "durable"; it was neither, and the row at §4b records the
+correction. The probe asserts the length of its own fixture, because the first revision used a
 31-character literal that the guard cannot see and therefore reported a clean sweep of a broken
 control.
 
 Content-arm rewrite handed to @coder: `pre-push:213` becomes a per-commit
-`git diff-tree -p --root --no-commit-id -r --unified=0 "$_c"`. The ledger row stays CONTRADICTED
-until the durable probe prints `RESULT: all arms as expected` against the live hook.
+`git diff-tree -p --root --no-commit-id -r --unified=0 "$_c"`. That landed on 2026-12-13; the row in
+§4b records the verified result.
 
 
 ## 7. What this file deliberately does not do
