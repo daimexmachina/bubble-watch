@@ -103,9 +103,9 @@ if [ -n "$newest_html" ]; then
   # compares the published bytes to the pair that was actually read, so a scheduled re-emit shows up
   # as `== release: no` instead of as a green that means "both files are still one file".
   if [ -f RELEASE.json ]; then
-    rel="$(grep -o '"html_sha256":"[a-f0-9]*"' RELEASE.json | head -1 | cut -d'"' -f4)"
-    who="$(grep -o '"verified_by":"[^"]*"' RELEASE.json | head -1 | cut -d'"' -f4)"
-    when="$(grep -o '"read_at":"[^"]*"' RELEASE.json | head -1 | cut -d'"' -f4)"
+    rel="$(grep -o '"html_sha256": *"[a-f0-9]*"' RELEASE.json | head -1 | cut -d'"' -f4)"
+    who="$(grep -o '"verified_by": *"[^"]*"' RELEASE.json | head -1 | cut -d'"' -f4)"
+    when="$(grep -o '"read_at": *"[^"]*"' RELEASE.json | head -1 | cut -d'"' -f4)"
     if [ -n "$newest_html" ] && [ -n "$rel" ]; then
       live="$(sha256sum "$newest_html" | cut -d' ' -f1)"
       if [ "$live" = "$rel" ]; then

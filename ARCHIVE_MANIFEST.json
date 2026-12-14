@@ -644,10 +644,11 @@
   },
   {
    "date": "2026-12-14",
-   "html_sha256": "1af525c1d53e80d22f5711e164fd663f9fd398f6b312357eff94cd4c23ab4e4a",
-   "html_bytes": 158200,
-   "json_sha256": "1466e25c42c0146bbd7bc6540e3fd3d19b91a97527a5af416a428db24bca87a1",
-   "json_bytes": 250856
+   "html_sha256": "712255ae11e7780a330914e9ef5d006b99c795b8cb4bd1609eae32172bc644d6",
+   "html_bytes": 159531,
+   "json_sha256": "edcc025c60d1a917f87e36ca5409b1cdb8c38e8890ea8fb3dc4c8f43f008fba8",
+   "json_bytes": 251155,
+   "build_commit": "6c36f68"
   }
  ],
  "scratch_copies_seen": 9

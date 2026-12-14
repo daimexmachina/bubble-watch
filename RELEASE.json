@@ -1,0 +1,23 @@
+{
+ "purpose": "The pair a verifier actually read. status.sh compares the published bytes against this hash, so a scheduled re-emit (13:30 daily) shows up as '== release: no' instead of a green that only means both surfaces are still the same file as each other.",
+ "date": "2026-12-14",
+ "html_sha256": "712255ae11e7780a330914e9ef5d006b99c795b8cb4bd1609eae32172bc644d6",
+ "html_bytes": 159531,
+ "json_sha256": "edcc025c60d1a917f87e36ca5409b1cdb8c38e8890ea8fb3dc4c8f43f008fba8",
+ "json_bytes": 251155,
+ "commit": "6c36f68",
+ "dirty": false,
+ "verified_by": "pending-forensic-hero-span",
+ "read_at": "2026-12-14T22:40:00Z",
+ "history": [
+  {
+   "note": "jester's render read, and the pair it describes. Superseded by the clean emit above: the render differs only by the three typography fixes and the build block, so the confirmation owed is hero-span byte identity, not a second full pass.",
+   "html_md5": "cd2fe3b2",
+   "html_sha256": "1af525c1d53e80d22f5711e164fd663f9fd398f6b312357eff94cd4c23ab4e4a",
+   "commit": "990a771",
+   "dirty": true,
+   "verified_by": "jester",
+   "read_at": "2026-12-14T22:20:00Z"
+  }
+ ]
+}
