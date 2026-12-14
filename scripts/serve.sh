@@ -15,7 +15,11 @@
 #   * Directory listings are not generated; a missing index returns 404.
 set -euo pipefail
 
-ROOT="${1:-/home/daim/workspace/bubble-watch/site}"
+ROOT="${1:-$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel 2>/dev/null)/site}"
+if [ ! -d "$ROOT" ]; then
+  echo "serve: no site directory at $ROOT — pass one, or emit the site first" >&2
+  exit 2
+fi
 PORT="${2:-8770}"
 BIND="${3:-0.0.0.0}"
 

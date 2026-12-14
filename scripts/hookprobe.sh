@@ -16,12 +16,27 @@
 #   ref = current hook + the per-commit diff-tree rewrite, to prove the green arm is reachable.
 set -u
 
-ARG=${1:-/home/daim/.hermes/scripts/git-hooks}
-LIVE=/home/daim/.hermes/scripts/git-hooks
-S="$HOME/.hermes/profiles/architect/cache/scratch/hookprobe2"
-rm -rf "$S"; mkdir -p "$S"
+# REFUSE, DON'T DEFAULT. Deriving the hooks dir from this checkout would point at a clone that
+# contains no `pre-push` (the guard lives outside every repo), so the probe would run its arms
+# against an empty directory and print "all arms as expected" about nothing — a green that means
+# less than a green on the wrong machine. So: the target is a REQUIRED argument, a missing hook
+# exits 2, and the sandbox is a mktemp directory rather than a path inside another agent's
+# prunable profile cache.
+#
+#   Usage: bash hookprobe.sh <hooks-dir | path-to-pre-push> [ref]
+ARG="${1:?usage: hookprobe.sh <hooks-dir | path-to-pre-push> [ref]}"
+if [ "$ARG" = "ref" ]; then
+    echo "usage: hookprobe.sh <hooks-dir | path-to-pre-push> [ref]" >&2
+    echo "  'ref' is the second argument; it names the target, it does not replace it." >&2
+    exit 2
+fi
+MODE=""; [ "${2:-}" = "ref" ] && MODE=ref
+if [ -f "$ARG" ]; then LIVE="$(dirname "$ARG")"; HOOKSRC="$ARG"; else LIVE="$ARG"; HOOKSRC="$ARG/pre-push"; fi
+[ -f "$HOOKSRC" ] || { echo "no pre-push at $HOOKSRC — refusing to probe an empty hook directory" >&2; exit 2; }
+S="$(mktemp -d "${TMPDIR:-/tmp}/hookprobe.XXXXXX")" || exit 2
+trap 'rm -rf "$S"' EXIT
 
-case "$ARG" in
+case "$MODE" in
     ref)
         mkdir -p "$S/hooks-ref"
         awk '
@@ -33,7 +48,7 @@ case "$ARG" in
             next
           }
           { print }
-        ' "$LIVE/pre-push" > "$S/hooks-ref/pre-push"
+        ' "$HOOKSRC" > "$S/hooks-ref/pre-push"
         chmod +x "$S/hooks-ref/pre-push"
         HOOKDIR="$S/hooks-ref" ;;
     *)

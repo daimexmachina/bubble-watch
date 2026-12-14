@@ -12,7 +12,11 @@
 # records a failed unit instead of a silent success.
 set -euo pipefail
 
-REPO="${BUBBLE_WATCH_REPO:-/home/daim/workspace/bubble-watch}"
+REPO="${BUBBLE_WATCH_REPO:-$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel 2>/dev/null)}"
+if [ -z "$REPO" ] || [ ! -d "$REPO/.git" ]; then
+  echo "daily-refresh: cannot resolve the repo root from this script's location" >&2
+  exit 2
+fi
 # ^ the tree this script acts on. Overridable ONLY so the build guard BELOW can be
 # exercised end-to-end against a COPY of the repo (with its target/ directory) — running
 # this script against the live tree appends a row to data/history/runs.jsonl, which is
