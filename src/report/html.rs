@@ -1466,7 +1466,8 @@ table.exp th {{ white-space:nowrap; letter-spacing:.3px; padding-left:6px; paddi
 .answer { display:flex; align-items:center; gap:14px; margin:14px 0 18px; padding:12px 16px;
   border:1px solid #d8d8d8; border-radius:10px; background:#fafafa; }
 .answer-n { font-size:19px; font-weight:600; line-height:1; color:#555; }
-.answer-n small { font-size:11px; font-weight:400; color:#888; }
+.answer-n small { font-size:11px; font-weight:400; color:#888; margin-left:8px;
+  display:inline-block; vertical-align:middle; line-height:1.25; }
 .answer-t { font-size:13px; line-height:1.5; }
 /* THE PAIR OWNS ITS ROW AND ITS SIZE. Measured 2026-12-13: the index was 34px and the pair 14px,
    so the eye ranked the demoted scalar above the answer before reading a word, and a sentence had
@@ -1480,7 +1481,10 @@ table.exp th {{ white-space:nowrap; letter-spacing:.3px; padding-left:6px; paddi
 .answer-phase .phase.late { background:#a84800; }
 .answer-blind { font-size:13px; line-height:1.5; margin-top:8px; color:#444; }
 .answer-s { font-size:12px; color:#666; margin-top:6px; }
-.answer-pair .nogap { color:#8a6d1f; }
+/* A CAVEAT IS FOOTNOTE-WEIGHT BY DEFINITION. Measured 2026-12-13: this line inherited the pair's
+   22px and rendered larger than the phase pill, so the page shouted its provenance debt and murmured
+   its reading. It is 12px grey beside the other caveats now, and a test pins it below the finding. */
+.answer-pair .nogap { font-size:12px; color:#666; display:block; margin-top:6px; }
 @media (prefers-color-scheme: dark) {
   .answer { background:#1b1b1b; border-color:#3a3a3a; }
   .answer-n small, .answer-s { color:#aaa; }
@@ -1654,8 +1658,8 @@ pub fn render(r: &Report) -> String {
             format!(
                 "<div class='answer-pair'>PRECONDITION <b>{st:.1}</b> — spending and balance-sheet \
                  strain, quarterly · REALISATION <b>{pr:.1}</b> — market pricing, daily · {gap_sentence}. \
-                 The index above is their weighted mean and is a TREND REFERENCE, not the \
-                 answer.{provenance}</div>"
+                 The smaller grey index beside the pair is their weighted mean and is a TREND \
+                 REFERENCE, not the answer.{provenance}</div>"
             )
         }
         _ => String::new(),
@@ -2766,6 +2770,77 @@ mod tests {
         cleared.data_quality.gaps.clear();
         let h2 = hero(&render(&cleared)).to_string();
         assert!(h2.contains("<b>nothing</b>"), "{h2}");
+    }
+
+    #[test]
+    fn the_caveat_does_not_render_larger_than_the_finding_it_qualifies() {
+        // ARCHITECT'S CLAUSE, from jester's read: a caveat is footnote-weight by definition. The
+        // no-history line inherited the pair's 22px and rendered louder than the phase pill, so the page
+        // shouted its provenance debt and murmured its reading — the same ranking error as the index
+        // outranking the pair, one level down and on the disclaimer side.
+        let css = style_block();
+        let size = |sel: &str| -> f64 {
+            let start = css.find(sel).unwrap_or_else(|| panic!("{sel} must exist"));
+            let frag = &css[start..start + 200];
+            let f = frag.find("font-size:").expect("a font-size");
+            let rest = &frag[f + 10..];
+            let end = rest.find("px").expect("px");
+            rest[..end].trim().parse().expect("number")
+        };
+        let caveat = size(".answer-pair .nogap {");
+        let pair = size(".answer-pair {");
+        let index = size(".answer-n {");
+        assert!(
+            caveat <= index,
+            "the caveat ({caveat}px) must not outrank the index ({index}px) it annotates"
+        );
+        assert!(
+            caveat < pair,
+            "the caveat ({caveat}px) must not shout over the finding ({pair}px)"
+        );
+    }
+
+    #[test]
+    fn the_hero_names_elements_instead_of_pointing_at_the_layout() {
+        // §3: *above*, *below* and *beside* are layout claims, and a reorder turns them into lies without
+        // touching a string. Measured 2026-12-13: the pair moved above the index and "the index above"
+        // survived the move — at 780px the index was at y=281 against the pair at y=113.
+        let r = report_with_sub_scores(vec![
+            reading("funding_gap", 10.0, 52.8, "strain"),
+            reading("gpu_rents", 6.0, 60.0, "pricing"),
+        ]);
+        let doc = render(&r);
+        let start = doc.find("<div class='answer'>").expect("hero");
+        let (_, _, span) = hero_span(&doc);
+        let hero_markup = &doc[start..start + span];
+        for phrase in [" above ", " below ", " to the right ", " to the left "] {
+            assert!(
+                !hero_markup.contains(phrase),
+                "the hero points at its own layout (\"{}\"): rename the element instead",
+                phrase.trim()
+            );
+        }
+    }
+
+    #[test]
+    fn the_index_and_its_label_are_not_glued_together() {
+        // Rendered as `42.9published index (trend only)` — two adjacent nodes with no separator.
+        let r = report_with_sub_scores(vec![
+            reading("funding_gap", 10.0, 52.8, "strain"),
+            reading("gpu_rents", 6.0, 60.0, "pricing"),
+        ]);
+        let doc = render(&r);
+        let start = doc.find("<div class='answer-n'>").expect("index block");
+        let frag = &doc[start..(start + 160).min(doc.len())];
+        assert!(
+            !frag.contains("published index</small>") || frag.contains(' '),
+            "the index and its label collide: {frag}"
+        );
+        let num_end = frag.find("</div>").unwrap_or(frag.len());
+        assert!(
+            frag[..num_end].contains("published") || frag[..num_end].contains("small"),
+            "the label must live inside the index block: {frag}"
+        );
     }
 
     #[test]

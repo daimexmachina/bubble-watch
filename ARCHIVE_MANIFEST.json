@@ -644,10 +644,10 @@
   },
   {
    "date": "2026-12-14",
-   "html_sha256": "b0edb1d363cfeba913abe204fee6c16be691261b108710587a974f8db1bdfe67",
-   "html_bytes": 156440,
-   "json_sha256": "2afa9fabb1f750b4c45d36ebe3162dfd910b5dab0b76e999be769e44c591f3cd",
-   "json_bytes": 294025
+   "html_sha256": "fef8d5e996df7376ea72affb28a4a7c2edcc9c4fa82dde79755678d4a44896cf",
+   "html_bytes": 157758,
+   "json_sha256": "9ddabfb0dd4da1011426d4eab1293502133c14e9ce5ae1ecb27a203f0bc784a3",
+   "json_bytes": 250520
   }
  ],
  "scratch_copies_seen": 9
