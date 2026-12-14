@@ -1,0 +1,25 @@
+// RED-FIRST PAYLOAD — copied into a worktree at 258f0f6 by scripts/redfirst_stress.sh.
+//
+// Committed here, with a `.in` suffix, so the evidence survives the session that produced it: a test
+// file that only ever existed inside a deleted worktree is a transcript, and a transcript is not
+// evidence. It must NOT be compiled in the current tree — the defect it describes is fixed at a
+// formatting boundary (`stress_pair`), not in the raw formatter, so this file is expected to fail at
+// HEAD by design. Renaming it into tests/ at HEAD would red the suite for the right property and the
+// wrong reason.
+//
+// Repro of the defect at the site it was found: the trend table rendered baseline and current with
+// `{:.1}` independently, so two runs one ulp apart printed as two different readings.
+#[test]
+fn one_unchanged_reading_prints_as_one_number() {
+    let then: f64 = 58.95; // the baseline run, stored
+    let now: f64 = 58.949999999999996; // tonight's run, 7e-15 away — the channel did not move
+    assert!(
+        (then - now).abs() < 1e-9,
+        "precondition: these are one reading, not two"
+    );
+    assert_eq!(
+        format!("{then:.1}"),
+        format!("{now:.1}"),
+        "one unchanged reading must not print as two numbers"
+    );
+}
