@@ -63,6 +63,12 @@ with the headline at pixel 54,980. The rule was satisfied by a page that did not
 
 - **The hero block MUST return div depth to zero**, and **no `.card` may be a child of `.answer`.**
   Both are mechanical on the emitted string, need no browser, and would have caught the above.
+- **The canonical surface is asserted, not assumed.** `site/latest.html` MUST be byte-identical to
+  the newest `out/*.html`, and both MUST balance. Measured 2026-12-13: the published page served a
+  3,200 × 109,975 blank card for four hours because the fix re-rendered `out/` and nothing checked
+  that anything else followed it. A "refusal" enforced on the archive (`--offline` declines to file
+  the run) is **not** enforced on the artifacts: the same run still writes a page whose title
+  carries the run's own timestamp.
 - **When the phase label sits inside its own error bar** (band margin below demonstrated model
   drift), the hero MUST carry the qualifier, and MUST NOT present the phase as a bare claim.
 - **When it does not**, the qualifier MUST be absent, or it becomes permanent boilerplate that
@@ -85,6 +91,7 @@ Every automatic merge or ruling gets one line here, written when it happens.
 | 2026-12-13 | **CLOSED** — pre-push content arm, new-branch path. Per-commit `diff-tree` rewrite at `pre-push:213`. | hook `pre-push`, backups `.bak-20261213-architect` / `.bak-20261213-coder` | `hookprobe.sh` 5 arms: 1 and 4b PASS, 5b and 7 BLOCK, 6 PASS → `RESULT: all arms as expected`, re-run by architect after coder's rewrite | coder wrote the fix, architect ran the probe (author ≠ verifier) | yes — restore the backup |
 | 2026-12-13 | 1a merged to `master` (`8390e60`) | `8390e60` | jester's independent render probe; coder's three mutation arms; property suite green | jester (render), architect (docs) | yes — revert the merge |
 | 2026-12-13 | **OPEN** — the merged build broke the published page. `out/…-12-13.html`: hero `<div>` never closes, `.card` sits inside `.answer`, page measures 3,202 × 109,975 px. Re-render owed before anyone reads it. | `8390e60` | `hero_depth.py` on the emitted files: 12-13 hero span **NEVER CLOSES**, first `.card` at depth 2; 12-12 span 233 chars, 0 nested cards | architect reproduced independently; first found by jester in a browser | yes — re-render after the structural fix |
+| 2026-12-13 | **OPEN — canonical surface.** `site/latest.html` served the broken render from 13:37 until re-render; md5-identical to the broken page, 207/206 divs, hero never closes. Re-rendered after rebuilding a stale binary; `latest.html` stopgapped from the verified 12-13 render. Canonical-equality guard still owed. | `8de4e6a` | `site/2026-12-13.html` now == `out/…-12-13.html` (`3c6f5df58b`, 207/207, hero 906 B, 0 nested cards); `--offline site` wrote a page titled `2026-12-14T01:50Z` from cache, with its own NOT-RECORDED banner | architect | yes — `site/` is generated and gitignored |
 
 Two rules make this more than decoration:
 
