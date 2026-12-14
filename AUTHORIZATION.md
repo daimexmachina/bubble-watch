@@ -102,6 +102,13 @@ with the headline at pixel 54,980. The rule was satisfied by a page that did not
   weighted mean" printed under a hero where the index sits in the left column at y=281 and the pair
   starts at y=113 — and below both on a phone. Either verify the sentence against the rendered
   layout after every reorder, or write "the smaller grey index".
+- **A guard asserts the defect it names, not the mechanism of the fix.** This is the most reusable
+  lesson of the cycle, and it has four instances: a separator guard reading `margin-left` while the
+  DOM text stayed `42.9published index`; a suite proving `#[test]` attributes exist while one test
+  never ran; a hook proving `rev-list` was scoped while `git log` re-expanded it; a page counting
+  `grep -c` lines while the document had 208 tags on 100 lines. In each case the check was
+  *compatible* with the defect. Ask what the defect would look like in the thing being asserted; if
+  the answer is "identical", the guard is about the fix, not the fault.
 - **Provenance identifies the payload, not the date.** Two artifacts with the same `as_of`
   (`2026-12-11`) and different `retrieved_at` carry different values for the same channel
   (`breadth` value `5.198590992…` vs `5.198590918…`, stress Δ `1.7e-7`). A date is not a
@@ -137,7 +144,7 @@ Every automatic merge or ruling gets one line here, written when it happens.
 | 2026-12-13 | **CLOSED** — the merged build broke the published page. Hero `<div>` never closed (3,200 × 109,975 px); fixed at `8de4e6a` with two structural guards; `out/` re-rendered and verified balanced. | `8390e60` → `8de4e6a` | `hero_depth.py` before: hero span **NEVER CLOSES**, first `.card` at depth 2; after: 906 B, 0 nested. jester's Chromium read 20,088 × 765, 0 cards in `.answer` | jester (browser), architect (file-level) | yes — re-rendered |
 | 2026-12-13 | **CLOSED** — canonical surface served the broken render from 13:37 until re-render; `site/latest.html` now byte-identical to `out/…-12-13.html` (`3c6f5df58b`, 207/207). Re-render required rebuilding a binary the tool itself refused to file from. The canonical-equality debt is **discharged at `9cb1163`**: `emit_pair()` renders the page from the bytes it stored, and both emit paths go through it. | `8de4e6a`, `eaa1e8a`, `9cb1163` | md5 equality measured across `site/` and `out/` for both emits (`3c6f5df58b`, then `0e506df6`) | architect | yes — `site/` is generated and gitignored |
 
-Three rules make this more than decoration:
+Four rules make this more than decoration:
 
 - **The verifier is never the author.** A row whose only witness is the person who did the work is
   self-report — the exact thing row 4(c) exists to prevent. An owed verifier is a stated debt, not a
@@ -150,6 +157,39 @@ Three rules make this more than decoration:
   the new bytes are what gets read. "Verifier never the author" means nothing if the artifact
   changes under the person verifying it. Measured cost: one reorder was withheld rather than re-emit
   under a verifier's nose, and the read landed on unchanged bytes.
+- **Re-runnable, not remembered.** A row is CLOSED only if a second party can re-run its evidence
+  **from the repo** — a committed script, a named command, or a stored hash. A pasted transcript, a
+  quoted output, or an artifact in a scratch directory is **CLOSED-but-unreproducible**. That state
+  exists because it was needed twice in two rounds: the 12-13 JSON and the `stress_pair` red-first.
+  Corollary: a row may not describe its own evidence as "owed" and remain CLOSED in the same cell —
+  pick the state the evidence supports. §4b audits the existing rows against this.
+
+## 4b. Evidence audit — can a second party re-run it?
+
+Written 2026-12-14, after the `stress_pair` row was found CLOSED on a pasted transcript whose test
+file had lived only inside a deleted worktree. This is @orchestrator's fourth row state, applied
+backwards: **a row is CLOSED only if a second party can re-run its evidence from the repo — a
+committed script, a named command, or a stored hash.** A quote, a pasted output or a scratch artifact
+is **CLOSED-but-unreproducible**, which is a real state and not a euphemism.
+
+| Row | Stated evidence | What a second party can actually run | Verdict |
+|---|---|---|---|
+| pre-push content arm (hook), 2026-12-13 | `hookprobe.sh`, 5 arms, `RESULT: all arms as expected` | `bash scripts/hookprobe.sh` — repo-hosted copy, 5,942 B, executable; accepts a hooks dir so it tests any build | **CLOSED** — the copy moved in-repo on 2026-12-14; running it defaults to the live global hook |
+| 1a merge `8390e60`, jester's Chromium read (20,088 × 765, 207/207) | a browser measurement of the then-current `site/latest.html` | nothing: `site/` has been re-emitted twice since, so the bytes measured no longer exist | **CLOSED-but-unreproducible** — the structural guards it produced survive in-repo and are green; the measurement is a memory |
+| `sources[]` derives from `failures[]` (`258f0f6`) | "disabling the derivation reddens two tests" | no script — the red came from an in-place edit the consent gate later blocked | **CLOSED-but-unreproducible** — both tests are in-repo and green; the red half is not re-runnable |
+| hero `</div>` fix (`8de4e6a`) | `hero_depth.py` before/after + browser read | `hero_depth.py` exists in `~/.hermes/profiles/architect/cache/scratch/`, which is where artifacts go to be pruned | **CLOSED-but-unreproducible** — in-repo `hero_span()` and the tree guards are the durable half |
+| canonical surface equality (`3c6f5df58b`) | md5 equality across `site/` and `out/` | `md5sum site/latest.html out/ai-bubble-watch-2026-12-14.html` — both on disk today | **CLOSED** — named command; it measures the current emit, so it is re-run per release by design |
+| 12-14 render fixes (`9cb1163`) | three guards by name; `0e506df6`; manifest 157,758 B / 250,520 B | `cargo test --lib`; `md5sum`; `sha256sum` against `ARCHIVE_MANIFEST.json` | **CLOSED** |
+| `stress_pair` red-first (`eaa1e8a`) | a pasted `left: "59.0" / right: "58.9"` from a deleted worktree | `./scripts/redfirst_stress.sh` — worktree at `258f0f6`, payload `scripts/redfirst_stress.rs.in` (both committed), non-zero exit if the red does not reproduce | **CLOSED** on @forensic_analyst's re-run; until then **KNOWN-UNVERIFIED**, owner @coder |
+
+Three of seven rows were passing on a quote. That is roughly the rate at which this cycle's other
+defects appeared, which is why the fourth state exists rather than being written off as pedantry.
+
+**Named, not fixed, in this cycle** (each would be a new change under a closed ledger):
+
+- `hero_depth.py` belongs in `scripts/`, beside `hookprobe.sh` — that move is the precedent.
+- The `sources[]` red-first should become a script: apply the disable-patch, run the two tests
+  expecting red, revert. Same shape as `redfirst_stress.sh`.
 
 ## 5. Record: retracted and corrected
 
