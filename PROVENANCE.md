@@ -60,7 +60,28 @@ world. `CONTRIBUTING.md` now requires the env file and a coverage assert against
 gap figure may be published. A 401 that reads as "the channel is down" was reported as an outage for
 two rounds on exactly this confusion.
 
-## 3. Tracked elsewhere, deliberately not duplicated
+## 3. `as_of` is a date, not a payload identity (2026-12-13)
+
+Two artifacts of the same archive, three minutes apart, same channel, same `as_of`:
+
+```
+breadth   as_of 2026-12-11                              (both)
+          retrieved_at 2026-12-13T19:05:05Z  value 5.198590992126895   stress 9.869954351703914
+          retrieved_at 2026-12-13T19:06:24Z  value 5.198590917693924   stress 9.869954525380845
+```
+
+Δ`value` ≈ 7.4e-8 — roughly 10⁸ ulps on a two-term expression, which rules out summation order and
+points at the source series itself differing between fetches. The consequence is larger than the
+number: **`as_of` cannot be used as a reproducibility key**, and "two runs of the same archive" is
+not a well-formed identity until a payload hash exists. It also means no byte-comparison across runs
+is safe without quantisation, which is why the 2dp rule is load-bearing rather than cosmetic.
+
+**Related, and currently accurate but undefined:** `frozen` means `as_of` unchanged, not value
+pinned. Measured across the same two runs, all ten channels on the frozen list were byte-identical
+and the only drifting channel (`breadth`) was not on it. The label is not lying; the artifact simply
+never says what it means, and a reader will infer the stronger claim.
+
+## 4. Tracked elsewhere, deliberately not duplicated
 
 - **`methodology_version` / phase bands.** The `drift` block already machine-records every epoch with
   its first and last composite, and states that model change — not market change — accounts for most

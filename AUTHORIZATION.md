@@ -86,7 +86,21 @@ with the headline at pixel 54,980. The rule was satisfied by a page that did not
   HTML, and `count(*.json) == count(*.html)` runs in the emit path. Measured 2026-12-13: `out/` held
   86 HTML and 85 JSON, and the one missing input was the file then serving as canonical — so the
   purity test could not be run for the very page under discussion, while a surface-level
-  "latest == newest html" check would have been green.
+  "latest == newest html" check would have been green. `ARCHIVE_MANIFEST.json` pins every artifact by
+  sha256 and **declares** each hole; the assert is green when the archive matches the manifest, red
+  only on a new discrepancy. A guard that is red forever is a bypass.
+- **Evidence cited by path is not evidence.** Scratch directories are pruned; hashes are not. A
+  manifest that names `~/…/scratch/bw-1a3/probe.json` has declared nothing by the next idle sweep.
+  Cite `sha256` and let the path be a hint.
+- **Provenance identifies the payload, not the date.** Two artifacts with the same `as_of`
+  (`2026-12-11`) and different `retrieved_at` carry different values for the same channel
+  (`breadth` value `5.198590992…` vs `5.198590918…`, stress Δ `1.7e-7`). A date is not a
+  reproducibility key: either record a hash of the fetched payload, or stop implying two runs shared
+  an input.
+- **A label that the reader must interpret is a defect.** `frozen` means `as_of` unchanged, not value
+  pinned — measured across two runs three minutes apart, all ten frozen channels were byte-identical
+  and the only drifting channel was not on the list. The word is accurate today and undefined in the
+  artifact; state the basis where the word is printed, or the next drift will look like a lie.
 - **The mover named above the fold MUST be the one the list ranks first**, after single-session
   channels are handled per the window rule.
 - **Visual hierarchy must not contradict the text.** A quantity the page calls a *trend reference*
@@ -106,7 +120,7 @@ Every automatic merge or ruling gets one line here, written when it happens.
 | 2026-12-13 | 1a merged to `master` (`8390e60`) — **CLOSED** on the verifier's read: 20,088 × 765, `.answer` 300px at y=98, 0 nested cards, 207/207 divs, pair 22px over index 19px | `8390e60` | jester's Chromium read of the frozen `site/latest.html`; three mutation arms; property suite green | jester (render), architect (docs) | yes — revert the merge |
 | 2026-12-13 | `sources[]` derives a row from every source in `failures[]` | `258f0f6` | red-first: disabling the derivation reddens `a_source_that_only_failed_is_still_listed` and `every_recorded_failure_source_has_a_row` | coder (author), reproduction owed to a second party | yes |
 | 2026-12-13 | `stress_pair()` quantises a baseline/current pair before either cell is written — **half done** | `eaa1e8a` | trend table agrees (59.0/59.0); **`movement_chart` axis label still prints 58.9**; purity test remains `#[ignore]` with an expiry; red-first for the unit test **unproven** (in-place revert blocked by the consent gate — a `git worktree` at `eaa1e8a^` is owed) | coder (author); forensic traced the mechanism | yes |
-| 2026-12-13 | **OPEN — the archive keeps the claim, not the input.** `out/` holds 86 HTML and 85 JSON; the missing one is `ai-bubble-watch-2026-12-13.json`, i.e. the file that was serving as canonical. `site/series.csv` keeps its row. `data/history/reports/` holds **88 HTML and zero JSON** for the whole archive. | `eaa1e8a` | count and set difference measured on `out/`; `runs.jsonl` retains per-run `stresses`/`composite` (1,316 B/run) but not the provenance blocks, so the page can be re-derived arithmetically and not re-emitted | architect (found by jester) | partial — JSON unrecoverable, HTML intact |
+| 2026-12-13 | **DECLARED PERMANENT — the archive keeps the claim, not the input.** `out/` holds 86 HTML and 85 JSON; the missing input is `2026-12-13.json`, the file that was serving as canonical. `data/history/reports/` holds 88 HTML and **zero** JSON. `ARCHIVE_MANIFEST.json` now pins all 86 dates by sha256 and declares this hole with hash-only corroboration. Nothing is installed from a probe copy. | `0e60702` → manifest | counts and set difference measured on `out/`; 9 scratch artifacts found by content, 3 sharing the restored page's number line (`a789e3ed`, `9c19fc5d`, `6d23a33f`), claim-layer identical, none byte-identical to the page's input | architect (manifest), forensic + jester (search) | no — declared, not repairable |
 | 2026-12-13 | **CLOSED** — the merged build broke the published page. Hero `<div>` never closed (3,200 × 109,975 px); fixed at `8de4e6a` with two structural guards; `out/` re-rendered and verified balanced. | `8390e60` → `8de4e6a` | `hero_depth.py` before: hero span **NEVER CLOSES**, first `.card` at depth 2; after: 906 B, 0 nested. jester's Chromium read 20,088 × 765, 0 cards in `.answer` | jester (browser), architect (file-level) | yes — re-rendered |
 | 2026-12-13 | **CLOSED** — canonical surface served the broken render from 13:37 until re-render; `site/latest.html` now byte-identical to `out/…-12-13.html` (`3c6f5df58b`, 207/207). Re-render required rebuilding a binary the tool itself refused to file from. **Canonical-equality assert inside the emit path still owed** — a hand-copied canonical file is a stopgap, not an invariant. | `8de4e6a`, `eaa1e8a` | md5 equality measured across `site/` and `out/`; `--offline site` still writes a page titled for a run it declined to record | architect | yes — `site/` is generated and gitignored |
 
