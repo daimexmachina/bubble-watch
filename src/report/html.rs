@@ -1625,6 +1625,15 @@ pub fn render(r: &Report) -> String {
             .find(|s| s.key == k)
             .and_then(|s| s.score)
     };
+    // READING ORDER: the no-history note is the provenance of the DIALS, so it belongs after the
+    // status, not wedged between the pair and the badge — a scanning reader should meet number, then
+    // status, then caveat. Defined outside the match because the answer template needs it as well.
+    let provenance = if dial_history_days(&r) > 0 {
+        String::new()
+    } else {
+        "<span class='nogap'>no dial history before this run — ranges appear from tomorrow</span>"
+            .to_string()
+    };
     let pair = match (dial("strain"), dial("pricing")) {
         (Some(st), Some(pr)) => {
             // THE GAP IS THE THESIS, SO THE PAGE MUST SAY IT. Measured 2026-12-13 after jester read
@@ -1648,18 +1657,12 @@ pub fn render(r: &Report) -> String {
             // NO DIAL HISTORY YET, SAID OUT LOUD. The index carries its own range and history because
             // it has been archived for 87 days; the dials have been stored since 2026-12-13 only, so a
             // promoted quantity states that it has no provenance rather than staying silent.
-            let provenance = if dial_history_days(&r) > 0 {
-                String::new()
-            } else {
-                "<br><span class='nogap'>no dial history before this run — ranges appear from \
-                 tomorrow</span>"
-                    .to_string()
-            };
+            // (the no-history note is defined above and rendered after the status badge)
             format!(
                 "<div class='answer-pair'>PRECONDITION <b>{st:.1}</b> — spending and balance-sheet \
                  strain, quarterly · REALISATION <b>{pr:.1}</b> — market pricing, daily · {gap_sentence}. \
                  The smaller grey index beside the pair is their weighted mean and is a TREND \
-                 REFERENCE, not the answer.{provenance}</div>"
+                 REFERENCE, not the answer.</div>"
             )
         }
         _ => String::new(),
@@ -1748,13 +1751,14 @@ pub fn render(r: &Report) -> String {
         _ => (format!("<b>{}</b>", esc(&r.phase)), esc(&r.phase)),
     };
     let answer = format!(
-        "<div class='answer'><div class='answer-n'>{score:.1}<small>published index<br>(trend only)</small></div>\
+        "<div class='answer'><div class='answer-n'>{score:.1}<small>· published index (trend only)</small></div>\
          <div class='answer-t'>{pair}{phase}{blind}\
-         <div class='answer-s'>coverage {cov:.0}% · confidence {conf}{mover}{position}</div></div></div>",
+         <div class='answer-s'>coverage {cov:.0}% · confidence {conf}{mover}{position}</div>{provenance}</div></div>",
         score = r.composite,
         phase = phase_hero,
         pair = pair,
         blind = blind,
+        provenance = provenance,
         cov = r.coverage * 100.0,
         conf = esc(&r.confidence),
         mover = mover,
@@ -2822,24 +2826,82 @@ mod tests {
         }
     }
 
+    /// The text a reader actually sees: tags removed, entities of interest decoded, whitespace
+    /// collapsed. This exists because the guard that preceded it asserted a CSS margin, and the
+    /// rendered DOM still read `42.9published index(trend only)` — it certified the fix I chose, not
+    /// the defect I named. A separator is a fact about text, so the assertion has to be about text.
+    fn text_of(fragment: &str) -> String {
+        let mut out = String::new();
+        let mut in_tag = false;
+        for c in fragment.chars() {
+            match c {
+                '<' => in_tag = true,
+                '>' => {
+                    in_tag = false;
+                    // A block boundary is a separation in the rendered flow, so it becomes a space.
+                    out.push(' ');
+                }
+                _ if !in_tag => out.push(c),
+                _ => {}
+            }
+        }
+        out.replace("&amp;", "&")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
     #[test]
-    fn the_index_and_its_label_are_not_glued_together() {
-        // Rendered as `42.9published index (trend only)` — two adjacent nodes with no separator.
+    fn the_index_and_its_label_are_separated_in_the_text_not_by_a_margin() {
         let r = report_with_sub_scores(vec![
             reading("funding_gap", 10.0, 52.8, "strain"),
             reading("gpu_rents", 6.0, 60.0, "pricing"),
         ]);
         let doc = render(&r);
         let start = doc.find("<div class='answer-n'>").expect("index block");
-        let frag = &doc[start..(start + 160).min(doc.len())];
+        let end = start + doc[start..].find("</div>").expect("index block end") + 6;
+        let text = text_of(&doc[start..end]);
+
+        // `42.9 · published index (trend only)` — the number, a separator, then the label.
+        let number_end = text.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(0);
+        assert!(number_end > 0, "the index block must start with the number: {text:?}");
+        let after = &text[number_end..];
+        let separated = after
+            .char_indices()
+            .next()
+            .map(|(i, c)| ("·—–|:()".contains(c)) || (c == ' ' && after[i..].trim_start().len() < after.len()))
+            .unwrap_or(false);
         assert!(
-            !frag.contains("published index</small>") || frag.contains(' '),
-            "the index and its label collide: {frag}"
+            separated,
+            "the number and its label render as one token, so the label reads as part of the \
+             quantity: {text:?}"
         );
-        let num_end = frag.find("</div>").unwrap_or(frag.len());
         assert!(
-            frag[..num_end].contains("published") || frag[..num_end].contains("small"),
-            "the label must live inside the index block: {frag}"
+            !doc[start..end].contains("<br"),
+            "a <br> inside the index block is a hard-coded line break, not a separator"
+        );
+        assert!(
+            text.contains("published index"),
+            "the label must still name the quantity: {text:?}"
+        );
+    }
+
+    #[test]
+    fn the_no_history_note_follows_the_status_badge() {
+        // Reading order, asserted on positions in the document rather than on CSS heights: a reader
+        // meets the pair, then the status, then the caveat about the dials having no history.
+        let r = fragile_report();
+        let doc = render(&r);
+        let Some(note) = doc.find("no dial history before this run") else {
+            panic!("this fixture has no dial history, so the note must be rendered");
+        };
+        let badge = doc.find("<div class='answer-phase'>").expect("status badge");
+        let pair = doc.find("<div class='answer-pair'>").expect("dial pair");
+        assert!(
+            pair < badge && badge < note,
+            "reading order is pair -> status -> provenance note; got pair={pair} badge={badge} note={note}"
         );
     }
 

@@ -426,6 +426,11 @@ impl Fetcher {
                     self.log
                         .borrow_mut()
                         .push(format!("CACHE hit {}", redact_url(url)));
+                    // Recorded on a HIT as well as on a fetch, and with the bytes the cache served.
+                    // Without this the cache digest would only describe network reads, and the
+                    // doctoring test — edit one cached body, the digest must change — would pass
+                    // vacuously because the file was never hashed.
+                    crate::build_info::record_payload(&redact_url(url), &s, Some(&p));
                     return Ok(s);
                 }
             }
@@ -480,6 +485,11 @@ impl Fetcher {
                     self.log
                         .borrow_mut()
                         .push(format!("OK({}) {}", attempt, redact_url(url)));
+                    crate::build_info::record_payload(
+                        &redact_url(url),
+                        &body,
+                        self.cache_path(url).as_deref(),
+                    );
                     // A host that answers again is not a dead host: clear its failure
                     // count so the breaker counts CONSECUTIVE exhausted queries, not a
                     // cumulative total from earlier in the run.

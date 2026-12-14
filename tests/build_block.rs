@@ -1,0 +1,176 @@
+//! THE BUILD BLOCK, END TO END: does the artefact say which code and which payloads produced it,
+//! and does the digest actually track the payload BYTES?
+//!
+//! The acceptance for the `build` block has two arms and only one of them is cheap:
+//!
+//!   * two runs over the same archive produce the same digest — this passes trivially if the digest
+//!     is a hash of the cache DIRECTORY, because an untouched directory hashes to itself;
+//!   * edit one cached payload and BOTH the digest and the composite must move — this is the arm that
+//!     distinguishes a content hash from a stat, and it is the one that would fail if the fetcher
+//!     hashed only network responses.
+//!
+//! Both run here against the real cache, offline, because that is the configuration the daily job
+//! uses. The scratch cache is built from exactly the files the first run read, so the second run sees
+//! the same payload SET with one body altered; anything else would confound "the digest moved" with
+//! "the run stopped reading half the archive".
+
+use bubble_watch::config::Config;
+use bubble_watch::{build_info, sha256};
+
+fn cfg() -> Config {
+    Config::load(std::path::Path::new("config/indicators.toml")).expect("shipped config must load")
+}
+
+fn cache_dir() -> std::path::PathBuf {
+    std::path::PathBuf::from("data/cache")
+}
+
+fn scratch(tag: &str) -> std::path::PathBuf {
+    let mut p = std::env::temp_dir();
+    p.push(format!(
+        "bw-build-block-{}-{}-{}",
+        tag,
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    std::fs::create_dir_all(&p).expect("scratch dir");
+    p
+}
+
+#[test]
+fn two_runs_over_one_archive_agree_on_the_digest_and_the_composite() {
+    let cache = cache_dir();
+    assert!(
+        cache.is_dir(),
+        "the offline cache is required for this test: {}",
+        cache.display()
+    );
+
+    build_info::reset();
+    let (a, _) = bubble_watch::pipeline(&cfg(), true, Some(cache.clone()));
+    let pa = build_info::payloads();
+    let da = build_info::cache_digest(&pa);
+
+    build_info::reset();
+    let (b, _) = bubble_watch::pipeline(&cfg(), true, Some(cache));
+    let pb = build_info::payloads();
+    let db = build_info::cache_digest(&pb);
+
+    assert!(
+        pa.len() >= 10,
+        "only {} payloads were read — the digest covers too little to mean anything",
+        pa.len()
+    );
+    assert_eq!(pa.len(), pb.len(), "the same archive must yield the same payload count");
+    assert_eq!(da, db, "two runs over one archive must agree on the payload digest");
+    assert_eq!(
+        a.composite.to_bits(),
+        b.composite.to_bits(),
+        "and on the composite, bit for bit: {} vs {}",
+        a.composite,
+        b.composite
+    );
+}
+
+#[test]
+fn doctoring_one_cached_payload_moves_the_digest_and_the_composite() {
+    let cache = cache_dir();
+    assert!(cache.is_dir(), "the offline cache is required for this test");
+
+    build_info::reset();
+    let (honest, _) = bubble_watch::pipeline(&cfg(), true, Some(cache.clone()));
+    let payloads = build_info::payloads();
+    let honest_digest = build_info::cache_digest(&payloads);
+    assert!(payloads.len() >= 10, "not enough payloads read to run the doctoring arm");
+
+    // Which body to doctor? One that FEEDS the composite, not merely one that was read: the first
+    // version doctored the smallest payload and the composite did not move, which proved only that
+    // the file was irrelevant. Pick a host with few payloads among the scored channels, so a single
+    // corrupt body kills that channel outright instead of being averaged away.
+    let scored_hosts = [
+        "www.census.gov",
+        "www.eia.gov",
+        "www.federalregister.gov",
+        "api.stlouisfed.org",
+        "gamma-api.polymarket.com",
+        "data.ornn.com",
+        "api.gdeltproject.org",
+    ];
+    let mut per_host: std::collections::BTreeMap<&str, Vec<&build_info::PayloadRead>> =
+        std::collections::BTreeMap::new();
+    for p in payloads.iter().filter(|p| p.path.is_some()) {
+        let host = p.url.split('/').nth(2).unwrap_or("");
+        if scored_hosts.contains(&host) {
+            per_host.entry(host).or_default().push(p);
+        }
+    }
+    let (victim_host, victim_payload) = per_host
+        .iter()
+        .min_by_key(|(_, v)| v.len())
+        .map(|(h, v)| (*h, v[0]))
+        .expect("at least one scored host must have been read");
+
+    let dir = scratch("doctored");
+    let mut victim = std::path::PathBuf::new();
+    for p in payloads.iter() {
+        let Some(src) = p.path.as_ref() else { continue };
+        let src = std::path::PathBuf::from(src);
+        let Some(name) = src.file_name() else { continue };
+        let dst = dir.join(name);
+        std::fs::copy(&src, &dst).expect("copy a payload into the scratch cache");
+    }
+    let src = std::path::PathBuf::from(victim_payload.path.as_ref().unwrap());
+    victim.push(dir.join(src.file_name().unwrap()));
+    let victim_len = victim_payload.len;
+    std::fs::write(&victim, b"{\"doctored\": true}").expect("doctor one body");
+    assert_ne!(
+        std::fs::metadata(&victim).unwrap().len() as usize,
+        victim_len,
+        "the doctored body must actually differ from the one the honest run read"
+    );
+    println!("doctored one payload from {victim_host} ({victim_len} B)");
+
+    build_info::reset();
+    let (doctored, _) = bubble_watch::pipeline(&cfg(), true, Some(dir.clone()));
+    let doctored_digest = build_info::cache_digest(&build_info::payloads());
+
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert_ne!(
+        honest_digest, doctored_digest,
+        "one edited payload must change the digest — if this passes, the digest is not hashing bytes"
+    );
+    assert_ne!(
+        honest.composite.to_bits(),
+        doctored.composite.to_bits(),
+        "and the edit must reach the composite ({} vs {}), or the payload it hit was never an input",
+        honest.composite, doctored.composite
+    );
+    assert!(
+        doctored.coverage < honest.coverage,
+        "a channel fed a corrupt body should read as uncovered: coverage {} -> {}",
+        honest.coverage,
+        doctored.coverage
+    );
+}
+
+/// The binary that produced a run must be nameable, and the field must not be a placeholder.
+#[test]
+fn the_build_block_names_the_code_that_ran() {
+    build_info::reset();
+    let b = build_info::collect(Some(std::path::Path::new("data/cache")));
+    assert!(
+        !b.binary_sha256.is_empty() && b.binary_sha256 != "unreadable",
+        "the running binary must be hashable"
+    );
+    assert_eq!(b.binary_sha256.len(), 64, "sha256 hex is 64 chars");
+    assert_eq!(b.binary_sha256, sha256::hex(&std::fs::read(std::env::current_exe().unwrap()).unwrap()));
+    assert!(
+        b.commit != "unknown",
+        "the commit is baked in by build.rs; 'unknown' means the binary cannot say what it was built from"
+    );
+    assert_eq!(b.cache_dir, "data/cache");
+}

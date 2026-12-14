@@ -905,10 +905,25 @@ pub fn emit_pair(
     r: &crate::model::Report,
     pretty: bool,
 ) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
+    emit_pair_with_build(dir, stem, r, None, pretty)
+}
+
+/// Emit a pair, carrying the build block into the JSON.
+///
+/// The block is written on the same path as everything else — JSON, read back off disk, then the page
+/// rendered from the parsed value — so a page still cannot exist without the artefact it ships
+/// beside, and the artefact now says which code and which payloads produced it.
+pub fn emit_pair_with_build(
+    dir: &std::path::Path,
+    stem: &str,
+    r: &crate::model::Report,
+    build: Option<&crate::build_info::BuildInfo>,
+    pretty: bool,
+) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let json_path = dir.join(format!("{stem}.json"));
     let html_path = dir.join(format!("{stem}.html"));
-    std::fs::write(&json_path, crate::report::json::to_json(r, pretty))
+    std::fs::write(&json_path, crate::report::json::to_json_with_build(r, build, pretty))
         .map_err(|e| format!("cannot write {}: {e}", json_path.display()))?;
 
     // Read it BACK: the artifact that ships is the one on disk, not the string in this process.

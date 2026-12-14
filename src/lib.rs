@@ -14,6 +14,7 @@ pub mod backtest;
 /// hash rather than an mtime comparison.
 pub mod build_fingerprint;
 pub mod build_id;
+pub mod build_info;
 pub mod circular_rubric;
 pub mod config;
 pub mod drift;
@@ -28,6 +29,7 @@ pub mod model;
 pub mod phase;
 pub mod report;
 pub mod score;
+pub mod sha256;
 pub mod sources;
 pub mod subjective;
 

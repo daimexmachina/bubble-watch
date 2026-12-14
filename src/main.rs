@@ -539,7 +539,8 @@ fn run(cli: &Cli) -> Result<(), String> {
             std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
             let json_path = out.join(format!("{}.json", name));
             let html_path = out.join(format!("{}.html", name));
-            report::emit_pair(out, name, &r, true)?;
+            let build = bubble_watch::build_info::collect(Some(out.as_path()));
+            report::emit_pair_with_build(out, name, &r, Some(&build), true)?;
             println!("wrote {}", json_path.display());
             println!("wrote {}", html_path.display());
             print_human(&r);
@@ -635,7 +636,14 @@ fn run(cli: &Cli) -> Result<(), String> {
                 std::fs::create_dir_all(rdir).map_err(|e| e.to_string())?;
                 let json_path = rdir.join(format!("ai-bubble-watch-{}.json", date));
                 let html_path = rdir.join(format!("ai-bubble-watch-{}.html", date));
-                report::emit_pair(&rdir, &format!("ai-bubble-watch-{}", date), &r, false)?;
+                let build = bubble_watch::build_info::collect(cache.as_deref());
+                report::emit_pair_with_build(
+                    &rdir,
+                    &format!("ai-bubble-watch-{}", date),
+                    &r,
+                    Some(&build),
+                    false,
+                )?;
                 println!("wrote {}", json_path.display());
                 println!("wrote {}", html_path.display());
             }

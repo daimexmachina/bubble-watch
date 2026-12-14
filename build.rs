@@ -45,6 +45,36 @@ fn main() {
     // A change to this script changes what the binary claims about itself.
     println!("cargo:rerun-if-changed=build.rs");
 
+    // THE COMMIT, baked in beside the fingerprint. `build_id` already answers "was this binary built
+    // from the tree on disk?"; that is a different question from "which revision is this?", and an
+    // artefact that cannot name its revision cannot be compared with one emitted a week earlier.
+    // Read from git at build time, with `-dirty` when the tree was modified, because a binary built
+    // from uncommitted work is not any commit and must not claim to be one.
+    let commit = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&root)
+        .args(["rev-parse", "--short", "HEAD"])
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|s| !s.is_empty());
+    let dirty = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&root)
+        .args(["status", "--porcelain", "--untracked-files=no"])
+        .output()
+        .ok()
+        .map(|o| !o.stdout.is_empty())
+        .unwrap_or(false);
+    let commit = match commit {
+        Some(c) if dirty => format!("{c}-dirty"),
+        Some(c) => c,
+        None => "unknown".to_string(),
+    };
+    println!("cargo:rustc-env=BW_COMMIT={commit}");
+    println!("cargo:rerun-if-changed=.git/HEAD");
+
     match fingerprint_with_count(&root) {
         Ok((digest, files)) => {
             println!("cargo:rustc-env=BUBBLE_WATCH_SOURCE_DIGEST={}", digest);
