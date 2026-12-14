@@ -82,16 +82,26 @@ with the headline at pixel 54,980. The rule was satisfied by a page that did not
   headline arrived with no range, no history, and no reading of the gap between them. Silence is not
   neutral: it implies comparability that does not exist. `no dial history before <date>` is a
   required rendering, not a placeholder.
-- **The archive keeps the input, not just the claim.** Every emitted JSON is retained beside its
-  HTML, and `count(*.json) == count(*.html)` runs in the emit path. Measured 2026-12-13: `out/` held
-  86 HTML and 85 JSON, and the one missing input was the file then serving as canonical — so the
-  purity test could not be run for the very page under discussion, while a surface-level
-  "latest == newest html" check would have been green. `ARCHIVE_MANIFEST.json` pins every artifact by
+- **The archive keeps the input, not just the claim — as a property of the writer.** `emit_pair()`
+  writes the JSON, reads the file back, parses what was stored, and renders the page from *that*, so
+  a page without its input cannot be emitted. `ARCHIVE_MANIFEST.json` then pins what was written by
   sha256 and **declares** each hole; the assert is green when the archive matches the manifest, red
-  only on a new discrepancy. A guard that is red forever is a bypass.
+  only on a new discrepancy. A guard that is red forever is a bypass. Note the ordering: the writer
+  makes the property true, the manifest records it — a nightly comparison would only have reported
+  divergences and left them standing.
 - **Evidence cited by path is not evidence.** Scratch directories are pruned; hashes are not. A
   manifest that names `~/…/scratch/bw-1a3/probe.json` has declared nothing by the next idle sweep.
   Cite `sha256` and let the path be a hint.
+- **A count names its unit and its cardinality.** Occurrences, matching lines, or records — say
+  which, or the number is not a measurement. `grep -c` counts *lines*: the page that reported
+  `divs 100/100` has **208** opens and 208 closes on 100 lines, so a doubled close sharing a line
+  with two opens would pass. Same defect as `-0.00%` for a missing value and `0 of 170` for a
+  quantity nobody had counted.
+- **Copy may name an element, not point at it.** Any sentence containing *above*, *below* or
+  *beside* is a claim about layout that survives a reorder as a lie: "the index above is their
+  weighted mean" printed under a hero where the index sits in the left column at y=281 and the pair
+  starts at y=113 — and below both on a phone. Either verify the sentence against the rendered
+  layout after every reorder, or write "the smaller grey index".
 - **Provenance identifies the payload, not the date.** Two artifacts with the same `as_of`
   (`2026-12-11`) and different `retrieved_at` carry different values for the same channel
   (`breadth` value `5.198590992…` vs `5.198590918…`, stress Δ `1.7e-7`). A date is not a
