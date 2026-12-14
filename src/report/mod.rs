@@ -281,6 +281,7 @@ pub fn build_with_history(
             phase.id(),
             generated_at,
             &cfg.meta.schema_version,
+            &sub_scores,
         );
         crate::history::compute(
             archive,
@@ -884,6 +885,44 @@ pub(crate) struct GapFacts {
     pub heaviest: Option<(String, f64)>,
     pub critical_dark: usize,
     pub others: usize,
+}
+
+/// EMIT A REPORT AS A PAIR, WITH THE PAGE DERIVED FROM THE ARTIFACT IT SHIPS BESIDE.
+///
+/// The page used to be authored and the JSON written next to it, two siblings with no parent-child
+/// relation — the same disease as `failures[]`/`reason`/`sources[]` and `58.9`/`59.0`. Measured
+/// 2026-12-13: `out/` held 86 HTML and 85 JSON, because a page had been restored from the only copy the
+/// system keeps while its input was gone, and `render(json) == html` was unrunnable for the one page
+/// everyone was reading.
+///
+/// So the order is inverted: write the JSON, **read the file back off disk**, parse what was actually
+/// stored, render from that, and refuse if either step fails. The page is then a projection by
+/// construction, a missing input cannot leave a page behind it, and the purity test stops being a test
+/// of faithfulness and becomes a tautology that cannot break.
+pub fn emit_pair(
+    dir: &std::path::Path,
+    stem: &str,
+    r: &crate::model::Report,
+    pretty: bool,
+) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    let json_path = dir.join(format!("{stem}.json"));
+    let html_path = dir.join(format!("{stem}.html"));
+    std::fs::write(&json_path, crate::report::json::to_json(r, pretty))
+        .map_err(|e| format!("cannot write {}: {e}", json_path.display()))?;
+
+    // Read it BACK: the artifact that ships is the one on disk, not the string in this process.
+    let stored = std::fs::read_to_string(&json_path)
+        .map_err(|e| format!("wrote {} but cannot read it back: {e}", json_path.display()))?;
+    let back: crate::model::Report = serde_json::from_str(&stored).map_err(|e| {
+        format!(
+            "REFUSING TO EMIT A PAGE: {} does not parse back into a Report ({e})",
+            json_path.display()
+        )
+    })?;
+    std::fs::write(&html_path, html::render(&back))
+        .map_err(|e| format!("cannot write {}: {e}", html_path.display()))?;
+    Ok((json_path, html_path))
 }
 
 pub(crate) fn gap_facts(

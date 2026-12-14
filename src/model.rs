@@ -647,6 +647,14 @@ pub struct TrendPoint {
     /// never zero-filled — a missing indicator is not a stress of zero.
     #[serde(default)]
     pub stresses: BTreeMap<String, f64>,
+    /// The dials this run published, keyed by sub-question id (strain, pricing, …).
+    ///
+    /// Added 2026-12-13, the day the pair became the headline: the archive kept the scalar and every
+    /// channel, and nothing that recorded the two numbers readers are now asked to read first. Absent on
+    /// runs before that date, and deliberately NOT backfilled — re-scoring history under today's config
+    /// is the September-ruler error one layer up.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sub_scores: BTreeMap<String, f64>,
 }
 
 /// Direction of a measured change, with a dead-band so noise is not read as a

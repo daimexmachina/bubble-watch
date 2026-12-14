@@ -475,6 +475,7 @@ mod tests {
             phase: "early".into(),
             methodology_version: "1.1".into(),
             stresses: m,
+            sub_scores: Default::default(),
         }
     }
 

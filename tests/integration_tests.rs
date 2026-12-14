@@ -503,6 +503,7 @@ fn the_rendered_report_carries_its_own_drift_caveats() {
         phase: "early".into(),
         methodology_version: method.into(),
         stresses: BTreeMap::new(),
+        sub_scores: Default::default(),
     };
     // 31.2 at 1.3 (early) -> 35.3 at 1.4 (mid): a model boundary that crosses a phase band.
     let archive = vec![mk("2026-09-01", 31.2, "1.3"), mk("2026-09-02", 35.3, "1.4")];
@@ -1017,6 +1018,7 @@ fn history_never_changes_the_composite() {
         phase: "critical".into(),
         methodology_version: c.meta.schema_version.clone(),
         stresses: std::collections::BTreeMap::new(),
+        sub_scores: Default::default(),
     }];
     let with = bubble_watch::report::build_with_history(
         readings,
@@ -1066,6 +1068,7 @@ fn a_delta_is_never_emitted_without_elapsed_days_or_matching_coverage() {
         phase: "mid".into(),
         methodology_version: c.meta.schema_version.clone(),
         stresses: std::collections::BTreeMap::new(),
+        sub_scores: Default::default(),
     }];
     let r = bubble_watch::report::build_with_history(
         readings.clone(),
@@ -1096,6 +1099,7 @@ fn a_delta_is_never_emitted_without_elapsed_days_or_matching_coverage() {
         phase: "mid".into(),
         methodology_version: c.meta.schema_version.clone(),
         stresses: std::collections::BTreeMap::new(),
+        sub_scores: Default::default(),
     }];
     let r2 = bubble_watch::report::build_with_history(
         readings,
@@ -1136,6 +1140,7 @@ fn the_html_trend_card_needs_no_javascript_and_loads_nothing() {
         phase: "early".into(),
         methodology_version: c.meta.schema_version.clone(),
         stresses: std::collections::BTreeMap::new(),
+        sub_scores: Default::default(),
     }];
     let r = bubble_watch::report::build_with_history(
         readings,
@@ -1424,6 +1429,7 @@ fn a_channel_dark_for_days_is_named_in_the_caveats() {
             phase: "mid".into(),
             methodology_version: c.meta.schema_version.clone(),
             stresses: Default::default(),
+            sub_scores: Default::default(),
         })
         .collect();
     let r = bubble_watch::report::build_with_history(
@@ -1479,6 +1485,7 @@ fn a_streak_is_not_counted_across_a_methodology_change() {
             // An OLDER version than the shipped config.
             methodology_version: "1.0".into(),
             stresses: Default::default(),
+            sub_scores: Default::default(),
         })
         .collect();
     let r = bubble_watch::report::build_with_history(

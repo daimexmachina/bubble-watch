@@ -51,6 +51,8 @@ pub fn evaluate_one(ctx: &Ctx, ic: &IndicatorCfg) -> IndicatorReading {
         }
     };
 
+    let reading = quantise(reading);
+
     IndicatorReading {
         id: ic.id.clone(),
         label: ic.label.clone(),
@@ -59,6 +61,32 @@ pub fn evaluate_one(ctx: &Ctx, ic: &IndicatorCfg) -> IndicatorReading {
         reading,
         contribution: None,
         group: ic.group.clone(),
+    }
+}
+
+/// STRESS IS QUANTISED TO 2dp AT COMPUTATION — the one boundary every consumer reads.
+///
+/// A value must not be stored finer than it is ever displayed. Measured 2026-12-13: `grid_cancellations`
+/// sat 7e-15 from a `.x5` boundary, so two renderers printed `59.0` and `58.9` for a channel that had not
+/// moved; and `breadth` differed in the 8th digit between two fetches of the same dated bar, which moved
+/// a composite by 5e-9 between two runs of the same archive. Both are artefacts of carrying precision
+/// nothing uses, and both made "the page is not what the artifact renders to" unfalsifiable.
+fn quantise(reading: Reading) -> Reading {
+    match reading {
+        Reading::Scored {
+            stress,
+            value,
+            unit,
+            detail,
+            provenance,
+        } => Reading::Scored {
+            stress: (stress * 100.0).round() / 100.0,
+            value,
+            unit,
+            detail,
+            provenance,
+        },
+        other => other,
     }
 }
 

@@ -539,9 +539,7 @@ fn run(cli: &Cli) -> Result<(), String> {
             std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
             let json_path = out.join(format!("{}.json", name));
             let html_path = out.join(format!("{}.html", name));
-            std::fs::write(&json_path, report::json::to_json(&r, true))
-                .map_err(|e| e.to_string())?;
-            std::fs::write(&html_path, report::html::render(&r)).map_err(|e| e.to_string())?;
+            report::emit_pair(out, name, &r, true)?;
             println!("wrote {}", json_path.display());
             println!("wrote {}", html_path.display());
             print_human(&r);
@@ -637,9 +635,7 @@ fn run(cli: &Cli) -> Result<(), String> {
                 std::fs::create_dir_all(rdir).map_err(|e| e.to_string())?;
                 let json_path = rdir.join(format!("ai-bubble-watch-{}.json", date));
                 let html_path = rdir.join(format!("ai-bubble-watch-{}.html", date));
-                std::fs::write(&json_path, report::json::to_json(&r, false))
-                    .map_err(|e| e.to_string())?;
-                std::fs::write(&html_path, report::html::render(&r)).map_err(|e| e.to_string())?;
+                report::emit_pair(&rdir, &format!("ai-bubble-watch-{}", date), &r, false)?;
                 println!("wrote {}", json_path.display());
                 println!("wrote {}", html_path.display());
             }

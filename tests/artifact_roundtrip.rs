@@ -43,11 +43,6 @@ fn newest_pair() -> Option<(PathBuf, PathBuf)> {
 }
 
 #[test]
-#[ignore = "KNOWN DEFECT, not a passing guard: render(in-memory) prints 58.9 while render(from the \
-            published JSON) prints 59.0 for grid_cancellations — the same number carried as 58.95 in \
-            one block and 58.949999999999996 in another, so the page cannot be reproduced from its own \
-            artifact. Needs one quantisation boundary, which changes the published precision and is an \
-            owner call. Run with --ignored to see it."]
 fn the_published_html_is_exactly_what_the_published_json_renders_to() {
     let Some((json_path, html_path)) = newest_pair() else {
         eprintln!("no out/*.json + .html pair to check; nothing published yet");

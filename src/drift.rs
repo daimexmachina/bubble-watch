@@ -251,6 +251,7 @@ mod tests {
             phase: "mid".into(),
             methodology_version: method.into(),
             stresses: BTreeMap::new(),
+            sub_scores: Default::default(),
         }
     }
 

@@ -143,6 +143,7 @@ pub fn pipeline_with_history(
             &report.phase,
             &generated_at,
             &cfg.meta.schema_version,
+            &report.sub_scores,
         );
         // Persist the full report page for this date BEFORE appending the
         // archive entry, so the archive never contains a date whose page is

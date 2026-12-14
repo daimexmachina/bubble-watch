@@ -58,6 +58,14 @@ fn stress_pair(then: f64, now: f64) -> (String, String) {
 }
 
 
+/// Days of dial history the report can cite. Zero today, by design: `sub_scores` are stored in
+/// `runs.jsonl` from 2026-12-13 onward and the report carries no dial series yet, so the hero states
+/// that the promoted quantity has no provenance rather than leaving the reader to assume it has.
+/// When a dial series exists, this returns its length and the line disappears on its own.
+fn dial_history_days(_r: &Report) -> usize {
+    0
+}
+
 fn gauge(score: f64) -> String {
     let w = 900.0;
     let x = (score.clamp(0.0, 100.0) / 100.0) * w;
@@ -1472,6 +1480,7 @@ table.exp th {{ white-space:nowrap; letter-spacing:.3px; padding-left:6px; paddi
 .answer-phase .phase.late { background:#a84800; }
 .answer-blind { font-size:13px; line-height:1.5; margin-top:8px; color:#444; }
 .answer-s { font-size:12px; color:#666; margin-top:6px; }
+.answer-pair .nogap { color:#8a6d1f; }
 @media (prefers-color-scheme: dark) {
   .answer { background:#1b1b1b; border-color:#3a3a3a; }
   .answer-n small, .answer-s { color:#aaa; }
@@ -1613,11 +1622,42 @@ pub fn render(r: &Report) -> String {
             .and_then(|s| s.score)
     };
     let pair = match (dial("strain"), dial("pricing")) {
-        (Some(st), Some(pr)) => format!(
-            "<div class='answer-pair'>PRECONDITION <b>{st:.1}</b> — spending and balance-sheet \
-             strain, quarterly · REALISATION <b>{pr:.1}</b> — market pricing, daily · the index \
-             above is their weighted mean and is a TREND REFERENCE, not the answer.</div>"
-        ),
+        (Some(st), Some(pr)) => {
+            // THE GAP IS THE THESIS, SO THE PAGE MUST SAY IT. Measured 2026-12-13 after jester read
+            // the page: two bold numbers and no interpretation, so the reader had to compute the whole
+            // point of the app themselves — "the funding side is 16.9 points more stressed than the
+            // market has priced".
+            let gap = pr - st;
+            let gap_sentence = if gap.abs() < 0.05 {
+                "the two clocks read the same, which is itself worth noticing".to_string()
+            } else if gap < 0.0 {
+                format!(
+                    "the funding side reads {:.1} points MORE stressed than the market has priced",
+                    gap.abs()
+                )
+            } else {
+                format!(
+                    "the funding side reads {:.1} points LESS stressed than the market has priced",
+                    gap.abs()
+                )
+            };
+            // NO DIAL HISTORY YET, SAID OUT LOUD. The index carries its own range and history because
+            // it has been archived for 87 days; the dials have been stored since 2026-12-13 only, so a
+            // promoted quantity states that it has no provenance rather than staying silent.
+            let provenance = if dial_history_days(&r) > 0 {
+                String::new()
+            } else {
+                "<br><span class='nogap'>no dial history before this run — ranges appear from \
+                 tomorrow</span>"
+                    .to_string()
+            };
+            format!(
+                "<div class='answer-pair'>PRECONDITION <b>{st:.1}</b> — spending and balance-sheet \
+                 strain, quarterly · REALISATION <b>{pr:.1}</b> — market pricing, daily · {gap_sentence}. \
+                 The index above is their weighted mean and is a TREND REFERENCE, not the \
+                 answer.{provenance}</div>"
+            )
+        }
         _ => String::new(),
     };
     let blind = {
@@ -1876,6 +1916,7 @@ mod tests {
             phase: "early".into(),
             methodology_version: "1.1".into(),
             stresses: Default::default(),
+            sub_scores: Default::default(),
         }];
         let s = sparkline(&one, 30);
         assert!(
@@ -1895,6 +1936,7 @@ mod tests {
             phase: "early".into(),
             methodology_version: "1.1".into(),
             stresses: Default::default(),
+            sub_scores: Default::default(),
         };
         let s = sparkline(&[mk(30.0), mk(30.0), mk(30.0)], 30);
         assert!(s.contains("polyline"));
@@ -2251,6 +2293,7 @@ mod tests {
             phase: "early".into(),
             methodology_version: "1.1".into(),
             stresses: Default::default(),
+            sub_scores: Default::default(),
         };
         let pts = vec![mk("2026-09-10"), mk("2026-09-11"), mk("2026-09-12")];
         // Only 2026-09-11 has a page.

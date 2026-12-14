@@ -73,6 +73,7 @@ pub fn point_from(
     phase: &str,
     generated_at: &str,
     methodology_version: &str,
+    sub_scores: &[crate::score::SubScore],
 ) -> TrendPoint {
     let mut stresses = BTreeMap::new();
     for r in readings {
@@ -91,6 +92,11 @@ pub fn point_from(
         phase: phase.to_string(),
         methodology_version: methodology_version.to_string(),
         stresses,
+        // THE DIALS, ARCHIVED FROM THE DAY THEY BECAME THE HEADLINE. No backfill: see TrendPoint.
+        sub_scores: sub_scores
+            .iter()
+            .filter_map(|s| s.score.map(|v| (s.key.clone(), v)))
+            .collect(),
     }
 }
 
@@ -1290,6 +1296,7 @@ mod tests {
             phase: phase.into(),
             methodology_version: method.into(),
             stresses: BTreeMap::new(),
+            sub_scores: Default::default(),
         }
     }
 
@@ -1753,6 +1760,7 @@ mod tests {
             "early",
             "2026-09-17T00:00:00Z",
             METHOD,
+            &[],
         );
         assert!(p.stresses.contains_key("a"));
         assert!(
@@ -1775,6 +1783,7 @@ mod tests {
             phase: "mid".into(),
             methodology_version: "3.4".into(),
             stresses: Default::default(),
+            sub_scores: Default::default(),
         };
         // 2026-11-06 is a Friday, 11-07 Saturday, 11-08 Sunday, 11-09 Monday.
         let pts = vec![
@@ -2002,6 +2011,7 @@ mod tests {
             phase: "mid".into(),
             methodology_version: "2.5".into(),
             stresses: Default::default(),
+            sub_scores: Default::default(),
         }
     }
 
