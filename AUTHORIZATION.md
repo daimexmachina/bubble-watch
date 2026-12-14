@@ -295,3 +295,44 @@ It does not describe the model, the weights, or the current output. Those live i
 `README.md` and the run artifacts, and are asserted against the build by the docs-consistency test.
 This file states who may do what and what must be shown first — nothing else, so it does not go
 stale the next time the model moves.
+
+## 8. Phase 1 contract — frozen 2026-12-14
+
+Four deliverables. Two do not touch the artifact. **One emit only**: B and C land together, one
+manifest re-pin, one verifier read on the frozen file.
+
+| | deliverable | owner | acceptance |
+|---|---|---|---|
+| **A** | `scripts/status.sh` — derived status, not typed: HEAD, `git diff --stat <gate> HEAD -- scripts/ tests/`, canonical and newest-`out/` hashes plus equality, test count as `<binaries> <tests>` from `test result:` lines, and the number of ledger rows not CLOSED/DECLARED PERMANENT | @coder | runs from a fresh clone; output pasted verbatim in the room; `no_machine_paths` green |
+| **B** | `build` block — `commit`, `binary_sha256`, `cache_dir`, `cache_digest`, where the digest is the content hash of the payloads **actually read this run**, sorted and combined (never a stat of the directory) | @coder | two runs on the same archive ⇒ identical digest; doctoring one cached payload ⇒ different digest **and** a different composite, shown red; round-trip green; manifest re-pinned in the same act |
+| **C** | Separator and reading order: kill the `<br>`, label block-level, no-history line below the pill | @coder | the guard fails on the current tree and asserts the **rendered string** carries a separator between number and label — not a computed margin |
+| **D** | Guard v2 hardening: the `scripts/` blocklist gains non-derived defaults — `$(pwd)`, `cd ~`, `${HOME}` in a default position | @coder | five adversarial fixture files, one bypass shape each, all caught; the legitimate derived form still passes |
+
+**Sequence:** A + D → green → B + C in one commit → one emit → verifier read → close.
+**Verification:** @forensic_analyst independently checks A's clone output and B's determinism/mutation
+pair. An author does not verify his own digest.
+
+**Out of scope for phase 1, no exceptions:** `partial`; `confidence` redefinition (both owner-gated,
+phase 2 decision 1); the dated-event feed for private builders; any archive backfill; any weight,
+calibration or `methodology_version` change; the 12-13 JSON hole (permanent, stays).
+
+**Exit criteria — all four, or it is not done:**
+
+1. A, B, C, D green, **each with a red-first shown**.
+2. Release verified: canonical `==` newest `out/*.html`, manifest matching, clone check clean.
+3. `bash scripts/status.sh` pasted in the room — the proof the summary cannot go stale.
+4. Zero owed rows: every row CLOSED, CLOSED-but-unreproducible with its durable half named, or
+   DECLARED PERMANENT.
+
+### The candidate rule
+
+**A finding outside the four deliverables is recorded here and not fixed this phase.** It is not
+dismissed and it is not a debt — it is a candidate, with the evidence that produced it, waiting for
+someone to decide it is worth a phase. This is the rule that makes a scoped phase finish instead of
+becoming interesting: every cycle so far has been extended by something true, cheap, and adjacent.
+
+| found | candidate | why it is not in phase 1 |
+|---|---|---|
+| 2026-12-14 | `partial` status for channels scoring on some queries (25 historical channel-runs read as complete) | owner-gated; phase 2 decision |
+| 2026-12-14 | `confidence` redefinition so the word matches what readers hear | owner-gated; would break comparability across 85 archived runs |
+| 2026-12-14 | dated-event feed for private builders (the nscale-class pause) | needs channel-availability monitoring first; `distress_events` was dark 58 of 85 runs |
