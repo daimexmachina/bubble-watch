@@ -163,6 +163,22 @@ Four rules make this more than decoration:
   exists because it was needed twice in two rounds: the 12-13 JSON and the `stress_pair` red-first.
   Corollary: a row may not describe its own evidence as "owed" and remain CLOSED in the same cell —
   pick the state the evidence supports. §4b audits the existing rows against this.
+- **Derive or require, never silently default — and promotion is not derivation.** A script's
+  default must come from the checkout it lives in (`git -C "$(dirname "$0")/.." rev-parse
+  --show-toplevel`) or be a **required** argument that refuses with a usage message. It may not
+  default to a path that exists only on the author's machine. When the subject lives outside every
+  repo — the pre-push guard does — requiring the argument is the only correct form: deriving it
+  would point the probe at a clone that contains no `pre-push`, and it would print `all arms as
+  expected` about an empty directory, which is a green that means less than nothing. **Moving a tool
+  into `scripts/` is not evidence that it travels**; this cycle promoted a probe out of a prunable
+  scratch directory and congratulated itself while the probe kept a hard-coded target, an
+  unarguable default, and its workspace inside another agent's profile cache. It escaped the
+  directory class and kept the directory's disease.
+
+**Scope of the audit.** Retroactive application covers **this cycle's rows plus the two round-one
+items already named**, and stops there. It is not a standing mandate to re-litigate 84 archived runs
+whose measurements were settled when they were made; the rule exists so that future evidence
+survives, not so that history is re-tried.
 
 ## 4b. Evidence audit — can a second party re-run it?
 
@@ -174,13 +190,13 @@ is **CLOSED-but-unreproducible**, which is a real state and not a euphemism.
 
 | Row | Stated evidence | What a second party can actually run | Verdict |
 |---|---|---|---|
-| pre-push content arm (hook), 2026-12-13 | `hookprobe.sh`, 5 arms, `RESULT: all arms as expected` | `bash scripts/hookprobe.sh` — repo-hosted copy, 5,942 B, executable; accepts a hooks dir so it tests any build | **CLOSED** — the copy moved in-repo on 2026-12-14; running it defaults to the live global hook |
+| pre-push content arm (hook), 2026-12-13 | `hookprobe.sh`, 5 arms, `RESULT: all arms as expected` | `bash scripts/hookprobe.sh <hooks-dir>` — repo copy at `469f0ec`; target is a **required** argument, refuses with exit 2, sandbox in `mktemp -d` | **CLOSED-with-a-hope** until a clone run supplies a hooks dir and pastes the output; the machine-bound default it previously relied on is gone |
 | 1a merge `8390e60`, jester's Chromium read (20,088 × 765, 207/207) | a browser measurement of the then-current `site/latest.html` | nothing: `site/` has been re-emitted twice since, so the bytes measured no longer exist | **CLOSED-but-unreproducible** — the structural guards it produced survive in-repo and are green; the measurement is a memory |
 | `sources[]` derives from `failures[]` (`258f0f6`) | "disabling the derivation reddens two tests" | no script — the red came from an in-place edit the consent gate later blocked | **CLOSED-but-unreproducible** — both tests are in-repo and green; the red half is not re-runnable |
 | hero `</div>` fix (`8de4e6a`) | `hero_depth.py` before/after + browser read | `hero_depth.py` exists in `~/.hermes/profiles/architect/cache/scratch/`, which is where artifacts go to be pruned | **CLOSED-but-unreproducible** — in-repo `hero_span()` and the tree guards are the durable half |
 | canonical surface equality (`3c6f5df58b`) | md5 equality across `site/` and `out/` | `md5sum site/latest.html out/ai-bubble-watch-2026-12-14.html` — both on disk today | **CLOSED** — named command; it measures the current emit, so it is re-run per release by design |
 | 12-14 render fixes (`9cb1163`) | three guards by name; `0e506df6`; manifest 157,758 B / 250,520 B | `cargo test --lib`; `md5sum`; `sha256sum` against `ARCHIVE_MANIFEST.json` | **CLOSED** |
-| `stress_pair` red-first (`eaa1e8a`) | a pasted `left: "59.0" / right: "58.9"` from a deleted worktree | `./scripts/redfirst_stress.sh` — worktree at `258f0f6`, payload `scripts/redfirst_stress.rs.in` (both committed), non-zero exit if the red does not reproduce | **CLOSED** on @forensic_analyst's re-run; until then **KNOWN-UNVERIFIED**, owner @coder |
+| `stress_pair` red-first (`eaa1e8a`) | red reproduced from `scripts/redfirst_stress.sh` at `258f0f6`: `left: "59.0"` / `right: "58.9"`, exit 0; green half `a_reading_that_did_not_move_prints_as_one_number` (1 passed) | `bash scripts/redfirst_stress.sh` — repo root now derived from the script's own path, payload tracked | **CLOSED-with-a-hope** — verified by forensic on this tree; the clone run (does the script travel?) is the last step |
 
 Three of seven rows were passing on a quote. That is roughly the rate at which this cycle's other
 defects appeared, which is why the fourth state exists rather than being written off as pedantry.
