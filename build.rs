@@ -68,11 +68,16 @@ fn main() {
         .map(|o| !o.stdout.is_empty())
         .unwrap_or(false);
     let commit = match commit {
-        Some(c) if dirty => format!("{c}-dirty"),
         Some(c) => c,
-        None => "unknown".to_string(),
+        None => {
+            println!("cargo:rustc-env=BW_COMMIT=unknown");
+            println!("cargo:rustc-env=BW_DIRTY=1");
+            println!("cargo:rerun-if-changed=.git/HEAD");
+            return;
+        }
     };
     println!("cargo:rustc-env=BW_COMMIT={commit}");
+    println!("cargo:rustc-env=BW_DIRTY={}", if dirty { "1" } else { "0" });
     println!("cargo:rerun-if-changed=.git/HEAD");
 
     match fingerprint_with_count(&root) {

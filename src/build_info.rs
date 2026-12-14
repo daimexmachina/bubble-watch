@@ -29,9 +29,15 @@
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct BuildInfo {
-    /// The commit the binary was compiled from, from `build.rs` (`BW_COMMIT`), with `-dirty`
-    /// appended when the tree had uncommitted changes at build time.
+    /// The commit the binary was compiled from, bare — no `-dirty` suffix. A suffix on the commit is
+    /// a quantity nobody can parse: `990a771-dirty` names a revision PLUS an unknown amount of
+    /// uncommitted work, so it resolves to no source that exists in the repo. Split, the pair is
+    /// honest and machine-readable: a commit and a boolean.
     pub commit: String,
+    /// True when the working tree had uncommitted changes to tracked files at build time. A run
+    /// stamped `dirty` may be evidence, but it cannot be a release: it cannot be rebuilt from any
+    /// commit.
+    pub dirty: bool,
     /// sha256 of the executable that produced the run.
     pub binary_sha256: String,
     /// Where payloads were read from this run, or `none` for a network-only or offline-miss run.
@@ -98,8 +104,10 @@ pub fn cache_digest(payloads: &[PayloadRead]) -> String {
 
 pub fn collect(cache_dir: Option<&std::path::Path>) -> BuildInfo {
     let payloads = payloads();
+    let (commit, dirty) = build_stamp();
     BuildInfo {
-        commit: option_env!("BW_COMMIT").unwrap_or("unknown").to_string(),
+        commit,
+        dirty,
         binary_sha256: std::env::current_exe()
             .ok()
             .and_then(|p| std::fs::read(p).ok())
@@ -111,6 +119,18 @@ pub fn collect(cache_dir: Option<&std::path::Path>) -> BuildInfo {
         cache_digest: cache_digest(&payloads),
         cache_payloads: payloads.len(),
     }
+}
+
+/// The build stamp, baked in by `build.rs` as `BW_COMMIT` / `BW_DIRTY`.
+///
+/// `dirty` is read from the constant rather than from git at run time on purpose: it describes the
+/// tree the binary was COMPILED from. Recomputing it at run time would say "clean" the moment someone
+/// committed, about a binary that still contains the uncommitted work — which is the falsification
+/// hazard `build_id` exists for, one layer over.
+fn build_stamp() -> (String, bool) {
+    let commit = option_env!("BW_COMMIT").unwrap_or("unknown").to_string();
+    let dirty = matches!(option_env!("BW_DIRTY"), Some("1"));
+    (commit, dirty)
 }
 
 #[cfg(test)]

@@ -539,8 +539,12 @@ fn run(cli: &Cli) -> Result<(), String> {
             std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
             let json_path = out.join(format!("{}.json", name));
             let html_path = out.join(format!("{}.html", name));
+            // ORDER: say what happened, then refuse, then publish. Emitting before this point meant a
+            // run that failed its own filing contract still left a page behind it — and, after the
+            // dirty-build refusal landed, it also meant a refused-record run exited 2 instead of 5,
+            // because the publish failure arrived first and spoke about the wrong thing.
             let build = bubble_watch::build_info::collect(Some(out.as_path()));
-            report::emit_pair_with_build(out, name, &r, Some(&build), true)?;
+            report::emit_release_pair(out, name, &r, &build, true)?;
             println!("wrote {}", json_path.display());
             println!("wrote {}", html_path.display());
             print_human(&r);
@@ -637,11 +641,11 @@ fn run(cli: &Cli) -> Result<(), String> {
                 let json_path = rdir.join(format!("ai-bubble-watch-{}.json", date));
                 let html_path = rdir.join(format!("ai-bubble-watch-{}.html", date));
                 let build = bubble_watch::build_info::collect(cache.as_deref());
-                report::emit_pair_with_build(
+                report::emit_release_pair(
                     &rdir,
                     &format!("ai-bubble-watch-{}", date),
                     &r,
-                    Some(&build),
+                    &build,
                     false,
                 )?;
                 println!("wrote {}", json_path.display());

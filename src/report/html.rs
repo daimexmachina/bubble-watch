@@ -1465,9 +1465,14 @@ table.exp th {{ white-space:nowrap; letter-spacing:.3px; padding-left:6px; paddi
 /* THE ANSWER BAND — the number and its qualifiers, first thing on the page. */
 .answer { display:flex; align-items:center; gap:14px; margin:14px 0 18px; padding:12px 16px;
   border:1px solid #d8d8d8; border-radius:10px; background:#fafafa; }
-.answer-n { font-size:19px; font-weight:600; line-height:1; color:#555; }
-.answer-n small { font-size:11px; font-weight:400; color:#888; margin-left:8px;
-  display:inline-block; vertical-align:middle; line-height:1.25; }
+.answer-n { font-size:19px; font-weight:600; line-height:1; color:#555; flex:0 0 auto;
+  max-width:112px; }
+/* THE LABEL GOES UNDER THE NUMBER, NOT BESIDE IT. Measured 2026-12-14 by jester on the released
+   page: `published index (trend only)` wrapped to FOUR lines in a 47px gutter — the separator was
+   real and the layout was a ransom note. A guard that asserts text adjacency cannot see that, so the
+   layout is fixed here and the guard's name no longer implies otherwise. */
+.answer-n small { font-size:11px; font-weight:400; color:#888; margin-left:0; margin-top:3px;
+  display:block; line-height:1.3; }
 .answer-t { font-size:13px; line-height:1.5; }
 /* THE PAIR OWNS ITS ROW AND ITS SIZE. Measured 2026-12-13: the index was 34px and the pair 14px,
    so the eye ranked the demoted scalar above the answer before reading a word, and a sentence had
@@ -1483,8 +1488,15 @@ table.exp th {{ white-space:nowrap; letter-spacing:.3px; padding-left:6px; paddi
 .answer-s { font-size:12px; color:#666; margin-top:6px; }
 /* A CAVEAT IS FOOTNOTE-WEIGHT BY DEFINITION. Measured 2026-12-13: this line inherited the pair's
    22px and rendered larger than the phase pill, so the page shouted its provenance debt and murmured
-   its reading. It is 12px grey beside the other caveats now, and a test pins it below the finding. */
-.answer-pair .nogap { font-size:12px; color:#666; display:block; margin-top:6px; }
+   its reading. Measured AGAIN 2026-12-14 by jester after the first fix: at 13px in the card's own
+   colour it became the darkest small text on the page, outranking "MISSING FROM THIS READING:
+   nothing" — quieter in size, louder in tone. Footnote weight is 12px, grey, italic: below the blind
+   mass, which is a reading, not a caveat about one. */
+.nogap { font-size:12px; color:#666; font-style:italic; display:block; margin-top:6px;
+  line-height:1.4; }
+/* The "trend reference, not the answer" sentence is REFERENCE, not headline. It sat inside the 22px
+   pair paragraph, so promoting the answer promoted the disclaimer with it. Same words, own weight. */
+.answer-ref { font-size:14px; color:#555; display:block; margin-top:4px; line-height:1.45; }
 @media (prefers-color-scheme: dark) {
   .answer { background:#1b1b1b; border-color:#3a3a3a; }
   .answer-n small, .answer-s { color:#aaa; }
@@ -1660,9 +1672,9 @@ pub fn render(r: &Report) -> String {
             // (the no-history note is defined above and rendered after the status badge)
             format!(
                 "<div class='answer-pair'>PRECONDITION <b>{st:.1}</b> — spending and balance-sheet \
-                 strain, quarterly · REALISATION <b>{pr:.1}</b> — market pricing, daily · {gap_sentence}. \
-                 The smaller grey index beside the pair is their weighted mean and is a TREND \
-                 REFERENCE, not the answer.</div>"
+                 strain, quarterly · REALISATION <b>{pr:.1}</b> — market pricing, daily · {gap_sentence}.\
+                 <span class='answer-ref'>The smaller grey index beside the pair is their weighted \
+                 mean and is a TREND REFERENCE, not the answer.</span></div>"
             )
         }
         _ => String::new(),
@@ -2791,7 +2803,18 @@ mod tests {
             let end = rest.find("px").expect("px");
             rest[..end].trim().parse().expect("number")
         };
-        let caveat = size(".answer-pair .nogap {");
+        // Footnote weight: below the finding AND below the blind mass. 12px, grey, italic — jester's
+        // second read found it at 13px in the card's own colour, i.e. quieter in size and louder in
+        // tone than "MISSING FROM THIS READING", which is the more important statement on the page.
+        let caveat = size(".nogap {");
+        assert!(
+            caveat <= 12.0,
+            ".nogap renders at {caveat}px; a caveat is footnote-weight (<=12px)"
+        );
+        assert!(
+            style_block().contains(".nogap { font-size:12px; color:#666; font-style:italic"),
+            "the caveat must be grey and italic, not the card's body colour"
+        );
         let pair = size(".answer-pair {");
         let index = size(".answer-n {");
         assert!(
@@ -2854,7 +2877,12 @@ mod tests {
     }
 
     #[test]
-    fn the_index_and_its_label_are_separated_in_the_text_not_by_a_margin() {
+    fn the_label_is_separated_from_the_number_in_the_text() {
+        // TEXT ADJACENCY ONLY. This asserts that the rendered string reads `43.1 · published index`,
+        // not that the label is comfortable where it lands — jester's read of `cd2fe3b2` found the
+        // separator present and the label still wrapped into four lines, so the layout is fixed in
+        // CSS and the name of this test no longer implies it can see layout. A guard that asserts one
+        // property while its name claims another is the `margin-left` defect one layer over.
         let r = report_with_sub_scores(vec![
             reading("funding_gap", 10.0, 52.8, "strain"),
             reading("gpu_rents", 6.0, 60.0, "pricing"),

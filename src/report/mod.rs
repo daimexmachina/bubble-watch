@@ -923,6 +923,11 @@ pub fn emit_pair_with_build(
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let json_path = dir.join(format!("{stem}.json"));
     let html_path = dir.join(format!("{stem}.html"));
+
+    // NO DIRTY CHECK HERE. This is the dev path — `report --out`, and every test fixture — and it may
+    // write an artifact stamped `dirty:true` so the numbers stay inspectable. The refusal that matters
+    // lives one level up, in `emit_release_pair`, which is what the release path calls.
+    let _ = build;
     std::fs::write(&json_path, crate::report::json::to_json_with_build(r, build, pretty))
         .map_err(|e| format!("cannot write {}: {e}", json_path.display()))?;
 
@@ -938,6 +943,33 @@ pub fn emit_pair_with_build(
     std::fs::write(&html_path, html::render(&back))
         .map_err(|e| format!("cannot write {}: {e}", html_path.display()))?;
     Ok((json_path, html_path))
+}
+
+/// Emit the pair that BECOMES the release, refusing a build that names no source.
+///
+/// This is the distinction the cycle needed: a run from a dirty tree is real evidence and may be
+/// written down; it may not become the thing published as the reading. `commit` + `dirty:true`
+/// resolves to no revision in the repo, so nobody can rebuild the artifact that is on disk — and on
+/// 2026-12-14 the 13:30 job published exactly that, stamped `990a771-dirty`.
+///
+/// The refusal lives in the binary, not in `daily-refresh.sh`, because the timer is not the only
+/// caller that writes a release; a manual invocation must meet the same rule.
+pub fn emit_release_pair(
+    dir: &std::path::Path,
+    stem: &str,
+    r: &crate::model::Report,
+    build: &crate::build_info::BuildInfo,
+    pretty: bool,
+) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
+    if build.dirty || build.commit == "unknown" {
+        return Err(format!(
+            "REFUSING TO PUBLISH A DIRTY BUILD: this binary was compiled from {} (dirty={}), so the \
+             artifact would name no revision anyone can rebuild. Commit, then rebuild — the stamp is \
+             fixed at compile time and cannot be corrected afterwards.",
+            build.commit, build.dirty
+        ));
+    }
+    emit_pair_with_build(dir, stem, r, Some(build), pretty)
 }
 
 pub(crate) fn gap_facts(

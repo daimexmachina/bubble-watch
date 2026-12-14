@@ -157,7 +157,12 @@ fn doctoring_one_cached_payload_moves_the_digest_and_the_composite() {
     );
 }
 
-/// The binary that produced a run must be nameable, and the field must not be a placeholder.
+/// The binary that produced a run must be nameable, and the commit must RESOLVE.
+///
+/// The first version of this asserted only `commit != "unknown"`, and the first artifact to carry the
+/// field passed it while reading `990a771-dirty` — a revision plus an unmeasurable amount of
+/// uncommitted work, which names no source that exists. So the assertions are now: the commit is bare,
+/// `dirty` is false, and `git cat-file -e <commit>^{commit}` succeeds — i.e. a verifier can check it out.
 #[test]
 fn the_build_block_names_the_code_that_ran() {
     build_info::reset();
@@ -169,8 +174,47 @@ fn the_build_block_names_the_code_that_ran() {
     assert_eq!(b.binary_sha256.len(), 64, "sha256 hex is 64 chars");
     assert_eq!(b.binary_sha256, sha256::hex(&std::fs::read(std::env::current_exe().unwrap()).unwrap()));
     assert!(
-        b.commit != "unknown",
-        "the commit is baked in by build.rs; 'unknown' means the binary cannot say what it was built from"
+        !b.commit.ends_with("-dirty"),
+        "the suffix must be a field, not a string to parse: got {}", b.commit
     );
+    // `dirty` is NOT asserted false here. It describes the tree this test binary was compiled from,
+    // so asserting it would red a developer's suite for a fact about their working directory — the
+    // kind of guard that gets deleted rather than obeyed. What the field buys is enforced where it
+    // matters: `a_dirty_build_is_refused_at_the_emit`, and `status.sh`'s `stamp:` line for anything
+    // already published. Here it is reported, and a dirty build simply may not name itself clean.
+    if b.dirty {
+        eprintln!(
+            "note: this test binary was built from a dirty tree ({}); publishing is refused by the \
+             emit until it is rebuilt from a commit",
+            b.commit
+        );
+    }
+    let ok = std::process::Command::new("git")
+        .args(["cat-file", "-e", &format!("{}^{{commit}}", b.commit)])
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    assert!(ok, "commit {} does not resolve in this repo, so nothing can be rebuilt from it", b.commit);
     assert_eq!(b.cache_dir, "data/cache");
+}
+
+/// The emit REFUSES a dirty stamp, and the refusal is at the only place that writes the pair.
+#[test]
+fn a_dirty_build_is_refused_at_the_emit_not_only_in_a_script() {
+    let dir = scratch("refuse");
+    let r = bubble_watch::pipeline(&cfg(), true, Some(cache_dir())).0;
+    let dirty = bubble_watch::build_info::BuildInfo {
+        commit: "abc1234".into(),
+        dirty: true,
+        ..Default::default()
+    };
+    let err = bubble_watch::report::emit_release_pair(&dir, "dirty", &r, &dirty, false)
+        .expect_err("a dirty build must not be publishable");
+    assert!(
+        err.contains("REFUSING TO PUBLISH A DIRTY BUILD"),
+        "the refusal must say what it is: {err}"
+    );
+    assert!(!dir.join("dirty.json").exists(), "nothing may be written before the refusal");
+    assert!(!dir.join("dirty.html").exists());
+    let _ = std::fs::remove_dir_all(&dir);
 }

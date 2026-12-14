@@ -80,6 +80,47 @@ if [ -n "$newest_html" ]; then
   [ -n "$newest_json" ] && echo "           $(basename "$newest_json")  md5 $(md5sum "$newest_json" | cut -c1-12)  ($(wc -c <"$newest_json") B)"
   echo "canonical: site/latest.html md5 ${h_site:-<missing>}  identical: $same"
   [ "$h_new" = "$h_site" ] || fail
+
+  # THE STAMP MUST RESOLVE. A `dirty` build names no revision, so the artifact cannot be rebuilt from
+  # any commit — evidence, not a release. Refused at the emit since 2026-12-14; checked here because
+  # an artifact published before that rule is still on disk.
+  if [ -n "$newest_json" ]; then
+    stamp="$(grep -o '"commit":"[^"]*","dirty":[a-z]*' "$newest_json" | head -1)"
+    if [ -z "$stamp" ]; then
+      echo "stamp:     absent — this artifact predates the build block; it cannot name its code"
+      fail
+    elif printf '%s' "$stamp" | grep -q '"dirty":true'; then
+      echo "stamp:     DIRTY ($stamp) — the numbers are real, their provenance is not: no commit"
+      echo "           rebuilds this file. A dirty build may be evidence; it may not be a release."
+      fail
+    else
+      echo "stamp:     $stamp — a commit a verifier can check out"
+    fi
+  fi
+
+  # THE RELEASE POINT IS A HASH, NOT A POINTER. `identical: yes` compares the two surfaces to EACH
+  # OTHER, so it is satisfied by any pair that moved together — and a 13:30 timer rewrites both. This
+  # compares the published bytes to the pair that was actually read, so a scheduled re-emit shows up
+  # as `== release: no` instead of as a green that means "both files are still one file".
+  if [ -f RELEASE.json ]; then
+    rel="$(grep -o '"html_sha256":"[a-f0-9]*"' RELEASE.json | head -1 | cut -d'"' -f4)"
+    who="$(grep -o '"verified_by":"[^"]*"' RELEASE.json | head -1 | cut -d'"' -f4)"
+    when="$(grep -o '"read_at":"[^"]*"' RELEASE.json | head -1 | cut -d'"' -f4)"
+    if [ -n "$newest_html" ] && [ -n "$rel" ]; then
+      live="$(sha256sum "$newest_html" | cut -d' ' -f1)"
+      if [ "$live" = "$rel" ]; then
+        echo "release:   pinned ${rel:0:12}… read by $who at $when — == release: yes"
+      else
+        echo "release:   pinned ${rel:0:12}… read by $who at $when"
+        echo "           latest   ${live:0:12}… — == release: NO (the published pair is not the one"
+        echo "           that was read; a scheduled job rewrites out/ and site/ daily at 13:30)"
+        fail
+      fi
+    fi
+  else
+    echo "release:   no RELEASE.json — nothing pins the pair a verifier read; == release: unknown"
+    fail
+  fi
 else
   echo "release:   NOT VERIFIABLE FROM THIS CHECKOUT — out/ and site/ are untracked, so no clone"
   echo "           can prove anything about the release. This is criterion 3a (the tool travels),"
