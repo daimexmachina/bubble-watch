@@ -25,7 +25,7 @@
 # reused, do not. The worktree is always torn down, including on failure.
 set -uo pipefail
 
-REPO="${REPO:-$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel 2>/dev/null)}"
+REPO="${REPO:-$(git -C "$(dirname "${BASH_SOURCE[0]:-$0}")/.." rev-parse --show-toplevel 2>/dev/null)}"
 if [ -z "$REPO" ] || [ ! -d "$REPO/.git" ]; then
   echo "redfirst_stress: cannot resolve the repo root from this script's location" >&2
   exit 2

@@ -15,7 +15,7 @@
 #   * Directory listings are not generated; a missing index returns 404.
 set -euo pipefail
 
-ROOT="${1:-$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel 2>/dev/null)/site}"
+ROOT="${1:-$(git -C "$(dirname "${BASH_SOURCE[0]:-$0}")/.." rev-parse --show-toplevel 2>/dev/null)/site}"
 if [ ! -d "$ROOT" ]; then
   echo "serve: no site directory at $ROOT — pass one, or emit the site first" >&2
   exit 2

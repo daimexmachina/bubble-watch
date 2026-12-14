@@ -12,7 +12,7 @@
 # records a failed unit instead of a silent success.
 set -euo pipefail
 
-REPO="${BUBBLE_WATCH_REPO:-$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel 2>/dev/null)}"
+REPO="${BUBBLE_WATCH_REPO:-$(git -C "$(dirname "${BASH_SOURCE[0]:-$0}")/.." rev-parse --show-toplevel 2>/dev/null)}"
 if [ -z "$REPO" ] || [ ! -d "$REPO/.git" ]; then
   echo "daily-refresh: cannot resolve the repo root from this script's location" >&2
   exit 2

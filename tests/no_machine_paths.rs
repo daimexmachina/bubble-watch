@@ -6,11 +6,22 @@
 //! printed `RESULT: all arms as expected` about a clone's *empty* hooks directory. Promotion into
 //! `scripts/` is not evidence of re-runnability; derivation is.
 //!
-//! The rule this asserts, in one line: **derive from the checkout, or require the argument — never
-//! silently default to a path that exists only here.** A script that travels names its own repo via
-//! `git -C "$(dirname "$0")/.." rev-parse --show-toplevel`, and its sandboxes via `mktemp -d`.
+//! The rule this asserts, in one line: **derive from the checkout the script lives in, or require
+//! the argument — never from the caller's cwd, never from `$HOME`, never silently.**
 //!
-//! Three scoping decisions, each of which was the difference between a guard and a note:
+//! v1 blocked two shapes — `/home/` literals and profile-cache workspaces — which is a blocklist of
+//! the idioms that had already bitten us, i.e. a guard that stops working at the next idiom. v2
+//! blocks the families, and every family has an adversarial fixture under
+//! `tests/fixtures/machine_paths/` that must be caught: a detector nobody has aimed at is a comment
+//! with syntax.
+//!
+//! Blocked shapes: (1) absolute `/home/…`; (2) a profile cache as a workspace; (3) the caller's cwd,
+//! `$(pwd)` / `` `pwd` ``; (4) a `~/` or `$HOME` default, including `cd ~/…` and `:-${HOME}…`;
+//! (5) `$0`-based derivation without `BASH_SOURCE` — under `source`, `$0` is the caller, so the
+//! script silently acts on the wrong tree; (6) cwd-relative derivation, `dirname … && pwd`, instead
+//! of `rev-parse --show-toplevel`.
+//!
+//! Scoping decisions, each of which was the difference between a guard and a note:
 //!
 //! 1. **Tracked files only** (`git ls-files scripts/`). A working-tree scan reds on
 //!    `scripts/__pycache__/*.pyc`, which no clone has — a guard that fails on the author's build
@@ -71,14 +82,50 @@ fn is_documentation(line: &str, in_docstring: &mut bool) -> bool {
     t.starts_with('#') && !t.starts_with("#!")
 }
 
-/// Paths that only resolve on the machine that wrote the file.
+/// Every path shape that resolves somewhere other than the checkout this file lives in.
 fn offenders(line: &str) -> Vec<&'static str> {
     let mut hits = Vec::new();
     if line.contains("/home/") {
         hits.push("/home/ literal");
     }
-    if line.contains("$HOME/.hermes/profiles") || line.contains("~/.hermes/profiles") {
+    if line.contains(".hermes/profiles") {
         hits.push("a profile cache as a workspace");
+    }
+    if line.contains("$(pwd)") || line.contains("`pwd`") {
+        hits.push("the caller's cwd ($(pwd))");
+    }
+    // A `$HOME` default is only a violation when it is locating a CHECKOUT. A backup destination or
+    // a config file in the user's home is legitimately machine-local — `archive-backup.sh` writes to
+    // `"${HERMES_HOME:-$HOME/.hermes}/knowledge/…"`, and that line is honest. Flagging it would make
+    // the guard's first act the deletion of correct code, which is how guards become allowlists.
+    let home_default = line.contains(":-~/")
+        || line.contains(":-\"~/")
+        || line.contains(":-$HOME")
+        || line.contains(":-\"$HOME")
+        || line.contains(":-${HOME")
+        || line.contains(":-\"${HOME");
+    let looks_like_checkout = line.contains("bubble-watch")
+        || line.contains("workspace")
+        || line.contains("REPO")
+        || line.contains("ROOT")
+        || line.contains("SRC")
+        || line.contains("HERE");
+    if (home_default && looks_like_checkout) || line.contains("cd ~/") || line.contains("cd ~ ") {
+        hits.push("a $HOME-derived default");
+    }
+    let derives_dir = line.contains("dirname");
+    if derives_dir && line.contains("$0") && !line.contains("BASH_SOURCE") {
+        hits.push("$0 under source() — use ${BASH_SOURCE[0]:-$0}");
+    }
+    // `cd "$(dirname …)" && pwd` is the portable derivation and is CORRECT when it reads
+    // BASH_SOURCE: it resolves the script's real directory, not the caller's. It is only a
+    // cwd-relative bug when the path it starts from is `$0`.
+    if derives_dir
+        && line.contains("&& pwd")
+        && !line.contains("rev-parse")
+        && !line.contains("BASH_SOURCE")
+    {
+        hits.push("cwd-relative derivation — use rev-parse --show-toplevel");
     }
     hits
 }
@@ -97,6 +144,7 @@ fn no_script_names_a_path_that_only_exists_on_this_machine() {
         "scripts/hookprobe.sh",
         "scripts/daily-refresh.sh",
         "scripts/serve.sh",
+        "scripts/status.sh",
     ] {
         assert!(
             scripts.iter().any(|p| p == required),
@@ -132,6 +180,57 @@ fn no_script_names_a_path_that_only_exists_on_this_machine() {
     );
 }
 
+/// One adversarial fixture per blocked shape, and the legitimate forms. A detector that has only
+/// been run against clean input certifies the fix it was written beside, not the defect it names.
+#[test]
+fn every_blocked_shape_has_a_fixture_and_is_caught() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/machine_paths");
+    let cases: [(&str, &str); 5] = [
+        ("pwd_default.sh", "the caller's cwd ($(pwd))"),
+        ("tilde_cd.sh", "a $HOME-derived default"),
+        ("home_default.sh", "a $HOME-derived default"),
+        ("sourced_dollar0.sh", "$0 under source() — use ${BASH_SOURCE[0]:-$0}"),
+        (
+            "cwd_relative.sh",
+            "cwd-relative derivation — use rev-parse --show-toplevel",
+        ),
+    ];
+    // The sixth shape — an absolute `/home/…` literal — is asserted inline in
+    // `the_guard_itself_would_catch_the_line_that_bit_the_precedent`, deliberately NOT as a fixture
+    // file: shipping one would put a `/home/<user>/…` line in the repo, and the pre-push content arm
+    // exists to stop exactly that. A guard's own test data is not an exemption from the guard.
+    for (file, expected) in cases {
+        let text = std::fs::read_to_string(root.join(file))
+            .unwrap_or_else(|e| panic!("fixture tests/fixtures/machine_paths/{file}: {e}"));
+        let mut in_docstring = false;
+        let mut hits: Vec<&'static str> = Vec::new();
+        for line in text.lines() {
+            if is_documentation(line, &mut in_docstring) {
+                continue;
+            }
+            hits.extend(offenders(line));
+        }
+        assert!(
+            hits.contains(&expected),
+            "fixture {file} must be caught as \"{expected}\"; it produced {hits:?}"
+        );
+    }
+
+    // The legitimate forms must stay clean, or the fix is indistinguishable from the defect.
+    for good in [
+        r#"REPO="${REPO:-$(git -C "$(dirname "${BASH_SOURCE[0]:-$0}")/.." rev-parse --show-toplevel 2>/dev/null)}""#,
+        r#"REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)""#,
+        r#"DEST_DIR="${HERMES_HOME:-$HOME/.hermes}/knowledge/obsidian_vault""#,
+        r#"S="$(mktemp -d "${TMPDIR:-/tmp}/hookprobe.XXXXXX")""#,
+    ] {
+        assert!(
+            offenders(good).is_empty(),
+            "this form is correct and must pass: {good}\n  produced {:?}",
+            offenders(good)
+        );
+    }
+}
+
 #[test]
 fn the_guard_itself_would_catch_the_line_that_bit_the_precedent() {
     // The defect, as a value: if this test passes while the one above passes, the detector is
@@ -151,8 +250,17 @@ fn the_guard_itself_would_catch_the_line_that_bit_the_precedent() {
         offenders(r#"S="$(mktemp -d "${TMPDIR:-/tmp}/hookprobe.XXXXXX")""#).is_empty(),
         "a mktemp sandbox is the fix, not a violation"
     );
+    // v2 tightened this: `$0` is the caller under `source`, so the derived form must read
+    // BASH_SOURCE. The old spelling is now itself a defect, and asserting that keeps the guard from
+    // being quietly relaxed back to what it used to accept.
     assert!(
-        offenders(r#"REPO="$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel)""#).is_empty(),
-        "deriving from the checkout is the fix, not a violation"
+        offenders(r#"REPO="$(git -C "$(dirname "${BASH_SOURCE[0]:-$0}")/.." rev-parse --show-toplevel)""#)
+            .is_empty(),
+        "deriving from the checkout, read through BASH_SOURCE, is the fix"
+    );
+    assert_eq!(
+        offenders(r#"REPO="$(git -C "$(dirname "$0")/.." rev-parse --show-toplevel)""#),
+        vec!["$0 under source() — use ${BASH_SOURCE[0]:-$0}"],
+        "the same line reading $0 is a defect: sourced, it derives the caller's tree"
     );
 }
