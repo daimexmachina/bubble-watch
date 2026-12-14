@@ -105,41 +105,57 @@ else
   fail
 fi
 
-# 4. Ledger rows, classified. Only §4's table counts: §8's candidate table also has dated rows, and
-#    counting them as "owed" was this script's first bug — found by running it from a clone, which is
-#    the argument for running the tool rather than trusting it. Candidates are out of scope BY
-#    CONTRACT and are counted on their own line, so "zero owed" and "a queued item" stay distinct.
+# 4. Ledger rows, classified FROM THE STATE COLUMN (ledger normalised 2026-12-14, `68c8783`).
+#    Two things this must not do: scan the whole file (the candidate table also has dated rows, and
+#    counting them was this script's first bug), and infer state from prose (`**half done**` is not a
+#    token, and a checker that guesses is the defect it exists to catch). So: exactly one `| State |`
+#    header, rows under it, first cell is the token.
 if [ -f AUTHORIZATION.md ]; then
-  section="$(awk '/^## 4\. Ledger/{f=1} /^## /&&!/^## 4\. Ledger/&&f{f=0} f' AUTHORIZATION.md)"
-  rows="$(printf '%s\n' "$section" | grep -c '^| 20' || true)"
-  closed="$(printf '%s\n' "$section" | grep '^| 20' | grep -c 'CLOSED' || true)"
-  unrepro="$(printf '%s\n' "$section" | grep '^| 20' | grep -c 'CLOSED-but-unreproducible' || true)"
-  perm="$(printf '%s\n' "$section" | grep '^| 20' | grep -c 'DECLARED PERMANENT' || true)"
-  owed="$(printf '%s\n' "$section" | grep '^| 20' | grep -c 'OWED-by-' || true)"
-  blank=$((rows - closed - perm))
-  echo "ledger:    §4 holds $rows rows — $closed CLOSED (incl. $unrepro declared unreproducible), $perm DECLARED PERMANENT"
-  if [ "$owed" -gt 0 ]; then
-    echo "           UNMET: $owed row(s) are OWED-by-<name> — no phase may close with one:"
-    printf '%s\n' "$section" | grep '^| 20' | grep 'OWED-by-' | cut -c1-120 | sed 's/^/           /'
+  headers="$(grep -c '^| State |' AUTHORIZATION.md || true)"
+  if [ "$headers" -ne 1 ]; then
+    echo "ledger:    UNMET: found $headers '| State |' headers, expected exactly 1 — a second table"
+    echo "           can be introduced silently, and this parser would read the wrong one"
     fail
-  fi
-  if [ "$blank" -ne 0 ]; then
-    # Not the same claim as "owed". These rows may be closed in meaning and silent in text, which is
-    # unenforceable: a reader cannot tell a done row from an owed one without re-reading the prose.
-    echo "           UNMET: $blank row(s) carry NO state token — the four-state rule cannot be checked"
-    echo "           mechanically until each says CLOSED, CLOSED-but-unreproducible, DECLARED PERMANENT"
-    echo "           or OWED-by-<name>:"
-    printf '%s\n' "$section" | grep '^| 20' | grep -v 'CLOSED' | grep -v 'DECLARED PERMANENT' \
-      | cut -c1-120 | sed 's/^/           /'
-    fail
-  fi
-  if [ "$blank" -eq 0 ] && [ "$owed" -eq 0 ]; then
-    echo "           every row states its state — nothing owed and nothing unclassified"
+    rows=0
+    blank=0
+    owed=0
+  else
+    states="$(awk '
+      /^\| State \|/ { f = 1; next }
+      f && /^\|[-: ]+\|/ { next }
+      f && /^\|/ { n = split($0, c, "|"); s = c[2]; gsub(/^[ \t]+|[ \t]+$/, "", s); print s; next }
+      f && !/^\|/ { f = 0 }
+    ' AUTHORIZATION.md)"
+
+    rows="$(printf '%s\n' "$states" | grep -c . || true)"
+    closed="$(printf '%s\n' "$states" | grep -c '^CLOSED' || true)"
+    unrepro="$(printf '%s\n' "$states" | grep -c '^CLOSED-but-unreproducible' || true)"
+    perm="$(printf '%s\n' "$states" | grep -c '^DECLARED PERMANENT' || true)"
+    owed="$(printf '%s\n' "$states" | grep -c '^OWED-by-' || true)"
+    unknown="$(printf '%s\n' "$states" | grep -v '^CLOSED' | grep -v '^DECLARED PERMANENT' \
+      | grep -v '^OWED-by-' | grep -c . || true)"
+    blank="$unknown"
+
+    echo "ledger:    §4 holds $rows rows — $closed CLOSED (incl. $unrepro declared unreproducible), $perm DECLARED PERMANENT"
+    if [ "$owed" -gt 0 ]; then
+      echo "           UNMET: $owed row(s) are OWED-by-<name> — no phase may close with one:"
+      printf '%s\n' "$states" | grep '^OWED-by-' | sed 's/^/           /'
+      fail
+    fi
+    if [ "$blank" -ne 0 ]; then
+      echo "           UNMET: $blank row(s) carry a state outside the closed vocabulary:"
+      printf '%s\n' "$states" | grep -v '^CLOSED' | grep -v '^DECLARED PERMANENT' \
+        | grep -v '^OWED-by-' | sed 's/^/           /'
+      fail
+    fi
+    if [ "$blank" -eq 0 ] && [ "$owed" -eq 0 ]; then
+      echo "           every row states its state — nothing owed and nothing unclassified"
+    fi
   fi
   cands="$(grep -c '^| 20' AUTHORIZATION.md || true)"
   cands=$((cands - rows))
   if [ "$cands" -gt 0 ]; then
-    echo "candidates: $cands row(s) outside §4 (queued out of scope by contract — not owed, not closed)"
+    echo "candidates: $cands dated row(s) outside §4 (queued out of scope by contract — not owed)"
   fi
 else
   echo "ledger:    no AUTHORIZATION.md — row states unknown"
