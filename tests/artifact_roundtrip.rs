@@ -17,7 +17,10 @@
 use std::path::{Path, PathBuf};
 
 fn newest_pair() -> Option<(PathBuf, PathBuf)> {
-    let out = Path::new("out");
+    // Overridable so the check can be pointed at a fresh render (BW_ARTIFACT_DIR=/tmp/x) instead of
+    // only at whatever is currently published.
+    let dir = std::env::var("BW_ARTIFACT_DIR").unwrap_or_else(|_| "out".to_string());
+    let out = Path::new(&dir);
     let mut best: Option<(String, PathBuf)> = None;
     for e in std::fs::read_dir(out).ok()?.flatten() {
         let p = e.path();
@@ -70,6 +73,55 @@ fn the_published_html_is_exactly_what_the_published_json_renders_to() {
             json_path.display()
         );
     }
+}
+
+#[test]
+fn no_artifact_reports_a_change_smaller_than_the_precision_it_prints() {
+    // @forensic_analyst's boundary test. Two runs one ulp apart are the same reading; if the artifact
+    // prints them at one decimal they must print the same string, or the page reports a move that did
+    // not happen. Measured 2026-12-13: grid_cancellations carried 58.95 and 58.949999999999996, a delta
+    // of 7e-15, and the table printed 59.0 against 58.9.
+    let Some((json_path, _)) = newest_pair() else {
+        return;
+    };
+    let json = std::fs::read_to_string(&json_path).expect("readable");
+    let r: bubble_watch::model::Report = serde_json::from_str(&json).expect("deserializable");
+    let mut checked = 0usize;
+    let mut offenders = Vec::new();
+    if let Some(d) = &r.trend.delta {
+        for i in &d.indicators {
+            checked += 1;
+            if (i.baseline_stress - i.current_stress).abs() < 1e-9
+                && format!("{:.1}", i.baseline_stress) != format!("{:.1}", i.current_stress)
+            {
+                offenders.push(format!(
+                    "{}: then {} vs now {} ({:.1} vs {:.1})",
+                    i.id,
+                    i.baseline_stress,
+                    i.current_stress,
+                    i.baseline_stress,
+                    i.current_stress
+                ));
+            }
+        }
+    }
+    if let Some(v) = &r.velocity {
+        for m in &v.movers {
+            checked += 1;
+            if (m.from - m.to).abs() < 1e-9
+                && format!("{:.1}", m.from) != format!("{:.1}", m.to)
+            {
+                offenders.push(format!("mover {}: from {} to {}", m.id, m.from, m.to));
+            }
+        }
+    }
+    assert!(
+        offenders.is_empty(),
+        "{} of {} series print two different numbers for one unchanged reading: {:#?}",
+        offenders.len(),
+        checked,
+        offenders
+    );
 }
 
 #[test]

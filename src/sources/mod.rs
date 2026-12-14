@@ -985,6 +985,51 @@ pub fn source_health(obs: &Observations) -> Vec<crate::model::SourceHealth> {
         detail: "S-1 registration count, trailing 1 year (primary-market supply)".into(),
     });
 
+    // SOURCES THAT ANSWERED MUST APPEAR TOO. `failures[]` names only what broke, so measured 2026-12-13
+    // CourtListener appeared in `sources` in 0 of 170 channel-runs — including the runs where it worked.
+    // "Nothing broke" and "nobody asked" were the same line on the page, which is the wrong question to
+    // be ambiguous about on a report whose credibility rests on saying what answered.
+    for (name, ok, fail_src, what) in [
+        (
+            "courtlistener",
+            obs.courtlistener.len(),
+            "courtlistener",
+            "filed dockets retrieved",
+        ),
+        (
+            "courtlistener-insolvency",
+            obs.insolvency.len(),
+            "courtlistener-insolvency",
+            "insolvency dockets retrieved",
+        ),
+        (
+            "gdelt",
+            obs.gdelt_volume.as_ref().map(|v| v.len()).unwrap_or(0),
+            "gdelt",
+            "timeline points retrieved",
+        ),
+    ] {
+        let failed = obs.failures.iter().filter(|f| f.source == fail_src).count();
+        let cause = obs
+            .failures
+            .iter()
+            .rev()
+            .find(|f| f.source == fail_src && !f.reason.trim().is_empty())
+            .map(|f| f.reason.trim().to_string());
+        out.push(SourceHealth {
+            name: name.into(),
+            status: status_for(ok, failed),
+            ok_count: ok,
+            failed_count: failed,
+            detail: match cause {
+                Some(c) if failed > 0 => {
+                    format!("{ok} {what} · {failed} failed request(s). Last recorded cause: {c}")
+                }
+                _ => format!("{ok} {what} · {failed} failed request(s)"),
+            },
+        });
+    }
+
     // DERIVED ROWS: A SOURCE THAT ONLY EVER APPEARS IN `failures[]` IS STILL A SOURCE.
     //
     // Measured 2026-12-13: CourtListener appeared in `sources` in 0 of 170 channel-runs while it was
@@ -1089,15 +1134,28 @@ mod health_tests {
             .find(|s| s.name == "courtlistener")
             .expect("a source that failed must still appear in the source table");
         assert_eq!(row.failed_count, 1);
+        assert_eq!(row.ok_count, 0, "what answered must be stated too");
         assert!(
             row.detail.contains("401"),
             "the cause must travel with the row, not be re-worded: {}",
             row.detail
         );
+
+        // A source with no dedicated row still gets one, and still declares its count a floor.
+        obs.failures.push(SourceFailure {
+            source: "some-new-source".into(),
+            endpoint: "/y".into(),
+            reason: "HTTP 429".into(),
+        });
+        let health = source_health(&obs);
+        let derived = health
+            .iter()
+            .find(|s| s.name == "some-new-source")
+            .expect("an unknown failure source must still appear");
         assert!(
-            row.detail.contains("floor"),
+            derived.detail.contains("floor"),
             "with no success tally the count must be declared a floor: {}",
-            row.detail
+            derived.detail
         );
     }
 

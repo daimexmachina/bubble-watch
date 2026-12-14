@@ -41,6 +41,23 @@ fn phase_text_color(phase: &str) -> &'static str {
 
 /// Horizontal gauge with the phase boundaries marked, so a reader can see where
 /// the score sits relative to the documented bands rather than only the number.
+/// Two runs one ulp apart are the SAME reading, and must print as the same number.
+///
+/// Measured 2026-12-13: `grid_cancellations` carried 58.95 as the baseline and 58.949999999999996 as
+/// tonight's value — a delta of 7e-15, i.e. the channel did not move — and `{:.1}` rendered them as
+/// `59.0` against `58.9`. The page reported a change that did not happen, in a table whose whole job is
+/// to report changes. The pair is therefore quantised to the precision it prints before either cell is
+/// written, so the two columns cannot disagree about a number the reader is meant to compare.
+fn stress_pair(then: f64, now: f64) -> (String, String) {
+    if (then - now).abs() < 1e-9 {
+        let s = format!("{now:.1}");
+        (s.clone(), s)
+    } else {
+        (format!("{then:.1}"), format!("{now:.1}"))
+    }
+}
+
+
 fn gauge(score: f64) -> String {
     let w = 900.0;
     let x = (score.clamp(0.0, 100.0) / 100.0) * w;
@@ -1039,13 +1056,18 @@ fn trend_card(r: &Report) -> String {
         Some(d) => {
             let mut ind_rows = String::new();
             for i in &d.indicators {
+                let (then, now) = stress_pair(i.baseline_stress, i.current_stress);
                 ind_rows.push_str(&format!(
-                    "<tr><td class='id'>{id}</td><td class='num'>{then:.1}</td><td class='num'>{now:.1}</td>\
-                     <td class='num stress' style='color:{col}'>{delta:+.1}</td><td style='color:{col}'>{dir}</td></tr>",
+                    "<tr><td class='id'>{id}</td><td class='num'>{then}</td><td class='num'>{now}</td>\
+                     <td class='num stress' style='color:{col}'>{delta}</td><td style='color:{col}'>{dir}</td></tr>",
                     id = esc(&i.id),
-                    then = i.baseline_stress,
-                    now = i.current_stress,
-                    delta = i.delta,
+                    then = then,
+                    now = now,
+                    delta = if i.delta.abs() < 1e-9 {
+                        "+0.0".to_string()
+                    } else {
+                        format!("{:+.1}", i.delta)
+                    },
                     col = dir_color(i.direction.as_str()),
                     dir = esc(i.direction.as_str())
                 ));
@@ -1442,7 +1464,12 @@ table.exp th {{ white-space:nowrap; letter-spacing:.3px; padding-left:6px; paddi
    so the eye ranked the demoted scalar above the answer before reading a word, and a sentence had
    to argue against the typography. The hierarchy is now in the pixels: pair 22px, index 19px. */
 /* THE HERO IS THE PAIR, SO IT MUST RENDER LARGER THAN THE INDEX. */
-.answer-pair { font-size:22px; line-height:1.35; margin-top:8px; }
+.answer-pair { font-size:22px; line-height:1.35; margin-top:2px; }
+.answer-phase { font-size:13px; line-height:1.5; margin-top:8px; color:#333; }
+.answer-phase .phase { font-size:11px; padding:2px 8px; border-radius:999px; color:#fff;
+  font-weight:600; text-transform:uppercase; letter-spacing:.5px; background:#8a6d1f; }
+.answer-phase .phase.early, .answer-phase .phase.critical { background:#b3261e; }
+.answer-phase .phase.late { background:#a84800; }
 .answer-blind { font-size:13px; line-height:1.5; margin-top:8px; color:#444; }
 .answer-s { font-size:12px; color:#666; margin-top:6px; }
 @media (prefers-color-scheme: dark) {
@@ -1649,16 +1676,22 @@ pub fn render(r: &Report) -> String {
             // archive, same day, gave 8.4 / 8.9 / 9.7 pts depending only on which sources answered.
             // Printing the distance without its condition is the same defect as the scalar it
             // replaces, one layer down.
+            //
+            // READING ORDER, fixed 2026-12-13 after jester read the page: the qualifier is a sentence,
+            // not a headline. It follows the pair and renders as a badge plus one line, so a scanning
+            // reader meets a number and a status before meeting a caveat.
             format!(
-                "<b>{} — UNSTABLE</b>: {:.1} pts at {:.0}% coverage from the {} boundary against \
-                 {:.1} pts of demonstrated model drift, so a model edit alone could move this label. \
-                 The margin moves with coverage and is computed from the averaged index, not from \
-                 the pair.",
-                esc(&r.phase),
+                "<div class='answer-phase'><span class='phase {cls}'>{phase}</span> \
+                 <b>UNSTABLE</b> — {:.1} pts at {:.0}% coverage from the {} boundary against {:.1} \
+                 pts of demonstrated model drift, so a model edit alone could move this label. The \
+                 margin moves with coverage and is computed from the averaged index, not from the \
+                 pair.</div>",
                 b.margin,
                 r.coverage * 100.0,
                 esc(&b.boundary),
-                b.model_drift
+                b.model_drift,
+                cls = esc(&r.phase),
+                phase = esc(&r.phase)
             ),
             format!(
                 "{} — unstable ({:.1} &lt; {:.1} drift, at {:.0}% coverage)",
@@ -1671,8 +1704,8 @@ pub fn render(r: &Report) -> String {
         _ => (format!("<b>{}</b>", esc(&r.phase)), esc(&r.phase)),
     };
     let answer = format!(
-        "<div class='answer'><div class='answer-n'>{score:.1}<small>/100 index</small></div>\
-         <div class='answer-t'>{phase}{pair}{blind}\
+        "<div class='answer'><div class='answer-n'>{score:.1}<small>published index<br>(trend only)</small></div>\
+         <div class='answer-t'>{pair}{phase}{blind}\
          <div class='answer-s'>coverage {cov:.0}% · confidence {conf}{mover}{position}</div></div></div>",
         score = r.composite,
         phase = phase_hero,
@@ -2635,6 +2668,20 @@ mod tests {
              production is 907 B / 0.58%)",
             doc.len()
         );
+    }
+
+    #[test]
+    fn a_reading_that_did_not_move_prints_as_one_number() {
+        // THE DEFECT, IN ONE LINE. Measured 2026-12-13: baseline 58.95 and tonight 58.949999999999996 —
+        // 7e-15 apart, i.e. the channel did not move — rendered as "59.0" against "58.9".
+        let (then, now) = stress_pair(58.95, 58.949999999999996);
+        assert_eq!(
+            then, now,
+            "one unchanged reading must not print as two numbers: {then} vs {now}"
+        );
+        // And a real move still prints as a real move.
+        let (a, b) = stress_pair(40.0, 52.5);
+        assert_eq!((a.as_str(), b.as_str()), ("40.0", "52.5"));
     }
 
     #[test]
