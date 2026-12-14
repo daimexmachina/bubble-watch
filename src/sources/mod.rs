@@ -985,6 +985,66 @@ pub fn source_health(obs: &Observations) -> Vec<crate::model::SourceHealth> {
         detail: "S-1 registration count, trailing 1 year (primary-market supply)".into(),
     });
 
+    // DERIVED ROWS: A SOURCE THAT ONLY EVER APPEARS IN `failures[]` IS STILL A SOURCE.
+    //
+    // Measured 2026-12-13: CourtListener appeared in `sources` in 0 of 170 channel-runs while it was
+    // failing 16 consecutive nights with HTTP 401, so the one actionable fact in the artifact — a
+    // credential that had been missing for a fortnight — was filed in a block the report never renders.
+    // Any failure source without a hand-built row gets one here, with the cause joined in. The count is
+    // a FLOOR and the row says so: successes are not tallied per source outside the maps above.
+    {
+        let known: std::collections::BTreeSet<&str> =
+            out.iter().map(|s| s.name.as_str()).collect();
+        let mut derived: std::collections::BTreeMap<&str, Vec<&crate::model::SourceFailure>> =
+            std::collections::BTreeMap::new();
+        for f in &obs.failures {
+            if !known.contains(f.source.as_str()) {
+                derived.entry(f.source.as_str()).or_default().push(f);
+            }
+        }
+        for (name, fails) in derived {
+            // Where a per-source success map exists, use it; otherwise the count is a floor of zero and
+            // the row says so rather than inventing a success rate.
+            let ok = match name {
+                "courtlistener" => obs.courtlistener.len(),
+                "courtlistener-insolvency" => obs.insolvency.len(),
+                "gdelt" => obs.gdelt_volume.as_ref().map(|v| v.len()).unwrap_or(0),
+                _ => 0,
+            };
+            // The most recent failure's own words, because a re-worded summary is how "401" became
+            // "queries returned nothing usable" the last time this was reported.
+            let cause = fails
+                .iter()
+                .rev()
+                .find_map(|f| {
+                    let r = f.reason.trim();
+                    if r.is_empty() {
+                        None
+                    } else {
+                        Some(r.to_string())
+                    }
+                })
+                .unwrap_or_else(|| "cause unrecorded".to_string());
+            out.push(SourceHealth {
+                name: name.to_string(),
+                status: status_for(ok, fails.len()),
+                ok_count: ok,
+                failed_count: fails.len(),
+                detail: format!(
+                    "{} ok / {} failed request(s) recorded{}. Last recorded cause: {}",
+                    ok,
+                    fails.len(),
+                    if ok == 0 {
+                        " (successful fetches are not tallied per source, so this is a floor)"
+                    } else {
+                        ""
+                    },
+                    cause
+                ),
+            });
+        }
+    }
+
     out
 }
 
@@ -1003,4 +1063,61 @@ fn status_for(ok: usize, failed: usize) -> String {
 pub fn need<'a>(m: &'a BTreeMap<String, Series>, key: &str) -> Result<&'a Series, String> {
     m.get(key)
         .ok_or_else(|| format!("series '{}' unavailable from source", key))
+}
+
+#[cfg(test)]
+mod health_tests {
+    use super::*;
+    use crate::model::{Observations, SourceFailure};
+
+    #[test]
+    fn a_source_that_only_failed_is_still_listed() {
+        // THE INVISIBLE CHANNEL. Measured 2026-12-13: `sources[]` named CourtListener in 0 of 170
+        // archived channel-runs while it failed 16 consecutive nights with HTTP 401. The report's
+        // source table simply had no row for it, so the most actionable fact in the artifact was
+        // filed where nothing rendered it. Every failure source must appear in the source table.
+        let mut obs = Observations::default();
+        obs.failures.push(SourceFailure {
+            source: "courtlistener".into(),
+            endpoint: "/api/rest/v4/search/?q=chapter+11".into(),
+            reason: "request rejected: HTTP 401 — {\"detail\":\"Authentication credentials were not provided.\"}"
+                .into(),
+        });
+        let health = source_health(&obs);
+        let row = health
+            .iter()
+            .find(|s| s.name == "courtlistener")
+            .expect("a source that failed must still appear in the source table");
+        assert_eq!(row.failed_count, 1);
+        assert!(
+            row.detail.contains("401"),
+            "the cause must travel with the row, not be re-worded: {}",
+            row.detail
+        );
+        assert!(
+            row.detail.contains("floor"),
+            "with no success tally the count must be declared a floor: {}",
+            row.detail
+        );
+    }
+
+    #[test]
+    fn every_recorded_failure_source_has_a_row() {
+        let mut obs = Observations::default();
+        for src in ["courtlistener", "courtlistener-insolvency", "gdelt", "some-new-source"] {
+            obs.failures.push(SourceFailure {
+                source: src.into(),
+                endpoint: "/x".into(),
+                reason: "HTTP 429".into(),
+            });
+        }
+        let names: std::collections::BTreeSet<String> =
+            source_health(&obs).into_iter().map(|s| s.name).collect();
+        for src in ["courtlistener", "courtlistener-insolvency", "gdelt", "some-new-source"] {
+            assert!(
+                names.contains(src),
+                "{src} failed and has no row in sources[]; names present: {names:?}"
+            );
+        }
+    }
 }

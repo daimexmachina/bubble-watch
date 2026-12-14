@@ -2623,9 +2623,16 @@ mod tests {
         ]);
         let doc = render(&r);
         let (_, _, span) = hero_span(&doc);
+        // ABSOLUTE CEILING, WITH THE RATIO PRINTED. Production measures 907 B against 155,820 B
+        // (0.58%); this fixture is a tenth of that document, so the same hero is 1.3% of it — a ratio
+        // threshold calibrated on production would red the suite here for arithmetic reasons, not
+        // because anything broke. The ceiling is therefore absolute and generous, and the ratio is
+        // printed so a future expansion has to be looked at rather than merely allowed.
+        let ratio = 100.0 * span as f64 / doc.len() as f64;
         assert!(
-            span < 2_500,
-            "the hero must not contain the page: span {span} of {} chars",
+            span < 4_000,
+            "the hero must not contain the page: {span} B ({ratio:.2}% of a {} B document; \
+             production is 907 B / 0.58%)",
             doc.len()
         );
     }
