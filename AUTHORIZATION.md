@@ -73,6 +73,20 @@ with the headline at pixel 54,980. The rule was satisfied by a page that did not
   drift), the hero MUST carry the qualifier, and MUST NOT present the phase as a bare claim.
 - **When it does not**, the qualifier MUST be absent, or it becomes permanent boilerplate that
   readers stop seeing.
+- **The phase token renders as its own element.** A status that survives only as the opening clause
+  of a forty-word sentence is not a status; a scanning reader has nothing to find. The token and its
+  qualifier sentence are separate nodes, and the token carries its own class. "Honest prose" and
+  "legible status" are not a trade-off — we had only the first one.
+- **A promoted quantity carries its provenance, or says it has none.** The demoted index arrived with
+  "41% up its 8–95 span" and "35.1–47.5 across 87 recorded days". The pair that replaced it as the
+  headline arrived with no range, no history, and no reading of the gap between them. Silence is not
+  neutral: it implies comparability that does not exist. `no dial history before <date>` is a
+  required rendering, not a placeholder.
+- **The archive keeps the input, not just the claim.** Every emitted JSON is retained beside its
+  HTML, and `count(*.json) == count(*.html)` runs in the emit path. Measured 2026-12-13: `out/` held
+  86 HTML and 85 JSON, and the one missing input was the file then serving as canonical — so the
+  purity test could not be run for the very page under discussion, while a surface-level
+  "latest == newest html" check would have been green.
 - **The mover named above the fold MUST be the one the list ranks first**, after single-session
   channels are handled per the window rule.
 - **Visual hierarchy must not contradict the text.** A quantity the page calls a *trend reference*
@@ -89,11 +103,14 @@ Every automatic merge or ruling gets one line here, written when it happens.
 | Date | Action | Commit | Evidence | Verified by (≠ author) | Revertible |
 |---|---|---|---|---|---|
 | 2026-12-13 | **CLOSED** — pre-push content arm, new-branch path. Per-commit `diff-tree` rewrite at `pre-push:213`. | hook `pre-push`, backups `.bak-20261213-architect` / `.bak-20261213-coder` | `hookprobe.sh` 5 arms: 1 and 4b PASS, 5b and 7 BLOCK, 6 PASS → `RESULT: all arms as expected`, re-run by architect after coder's rewrite | coder wrote the fix, architect ran the probe (author ≠ verifier) | yes — restore the backup |
-| 2026-12-13 | 1a merged to `master` (`8390e60`) | `8390e60` | jester's independent render probe; coder's three mutation arms; property suite green | jester (render), architect (docs) | yes — revert the merge |
-| 2026-12-13 | **OPEN** — the merged build broke the published page. `out/…-12-13.html`: hero `<div>` never closes, `.card` sits inside `.answer`, page measures 3,202 × 109,975 px. Re-render owed before anyone reads it. | `8390e60` | `hero_depth.py` on the emitted files: 12-13 hero span **NEVER CLOSES**, first `.card` at depth 2; 12-12 span 233 chars, 0 nested cards | architect reproduced independently; first found by jester in a browser | yes — re-render after the structural fix |
-| 2026-12-13 | **OPEN — canonical surface.** `site/latest.html` served the broken render from 13:37 until re-render; md5-identical to the broken page, 207/206 divs, hero never closes. Re-rendered after rebuilding a stale binary; `latest.html` stopgapped from the verified 12-13 render. Canonical-equality guard still owed. | `8de4e6a` | `site/2026-12-13.html` now == `out/…-12-13.html` (`3c6f5df58b`, 207/207, hero 906 B, 0 nested cards); `--offline site` wrote a page titled `2026-12-14T01:50Z` from cache, with its own NOT-RECORDED banner | architect | yes — `site/` is generated and gitignored |
+| 2026-12-13 | 1a merged to `master` (`8390e60`) — **CLOSED** on the verifier's read: 20,088 × 765, `.answer` 300px at y=98, 0 nested cards, 207/207 divs, pair 22px over index 19px | `8390e60` | jester's Chromium read of the frozen `site/latest.html`; three mutation arms; property suite green | jester (render), architect (docs) | yes — revert the merge |
+| 2026-12-13 | `sources[]` derives a row from every source in `failures[]` | `258f0f6` | red-first: disabling the derivation reddens `a_source_that_only_failed_is_still_listed` and `every_recorded_failure_source_has_a_row` | coder (author), reproduction owed to a second party | yes |
+| 2026-12-13 | `stress_pair()` quantises a baseline/current pair before either cell is written — **half done** | `eaa1e8a` | trend table agrees (59.0/59.0); **`movement_chart` axis label still prints 58.9**; purity test remains `#[ignore]` with an expiry; red-first for the unit test **unproven** (in-place revert blocked by the consent gate — a `git worktree` at `eaa1e8a^` is owed) | coder (author); forensic traced the mechanism | yes |
+| 2026-12-13 | **OPEN — the archive keeps the claim, not the input.** `out/` holds 86 HTML and 85 JSON; the missing one is `ai-bubble-watch-2026-12-13.json`, i.e. the file that was serving as canonical. `site/series.csv` keeps its row. `data/history/reports/` holds **88 HTML and zero JSON** for the whole archive. | `eaa1e8a` | count and set difference measured on `out/`; `runs.jsonl` retains per-run `stresses`/`composite` (1,316 B/run) but not the provenance blocks, so the page can be re-derived arithmetically and not re-emitted | architect (found by jester) | partial — JSON unrecoverable, HTML intact |
+| 2026-12-13 | **CLOSED** — the merged build broke the published page. Hero `<div>` never closed (3,200 × 109,975 px); fixed at `8de4e6a` with two structural guards; `out/` re-rendered and verified balanced. | `8390e60` → `8de4e6a` | `hero_depth.py` before: hero span **NEVER CLOSES**, first `.card` at depth 2; after: 906 B, 0 nested. jester's Chromium read 20,088 × 765, 0 cards in `.answer` | jester (browser), architect (file-level) | yes — re-rendered |
+| 2026-12-13 | **CLOSED** — canonical surface served the broken render from 13:37 until re-render; `site/latest.html` now byte-identical to `out/…-12-13.html` (`3c6f5df58b`, 207/207). Re-render required rebuilding a binary the tool itself refused to file from. **Canonical-equality assert inside the emit path still owed** — a hand-copied canonical file is a stopgap, not an invariant. | `8de4e6a`, `eaa1e8a` | md5 equality measured across `site/` and `out/`; `--offline site` still writes a page titled for a run it declined to record | architect | yes — `site/` is generated and gitignored |
 
-Two rules make this more than decoration:
+Three rules make this more than decoration:
 
 - **The verifier is never the author.** A row whose only witness is the person who did the work is
   self-report — the exact thing row 4(c) exists to prevent. An owed verifier is a stated debt, not a
@@ -101,6 +118,11 @@ Two rules make this more than decoration:
 - **A row that contradicts an earlier finding triggers a revert, not a discussion.** Silence may be
   consent to proceed; it is never consent to keep something a recorded measurement already
   falsified.
+- **Read freeze.** Once a verifier is named for a file, that file is not rewritten until the read
+  lands, unless its content genuinely changes — in which case the freeze moves *with a note*, and
+  the new bytes are what gets read. "Verifier never the author" means nothing if the artifact
+  changes under the person verifying it. Measured cost: one reorder was withheld rather than re-emit
+  under a verifier's nose, and the read landed on unchanged bytes.
 
 ## 5. Record: retracted and corrected
 
