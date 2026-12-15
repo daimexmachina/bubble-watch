@@ -87,13 +87,20 @@ newest_html="${base}.${rel_run}.html"
 newest_json="${base}.${rel_run}.json"
 [ -f "$newest_html" ] || { newest_html="${base}.html"; newest_json="${base}.json"; }
 if [ -f "$newest_html" ]; then
-  h_new="$(md5sum "$newest_html" | cut -c1-12)"
-  h_site="$(md5sum site/latest.html 2>/dev/null | cut -c1-12)"
+  # ONE MEASURE ON BOTH SIDES OF EVERY EQUALITY. This block printed `md5 b9e9341604de…` twelve lines
+  # above `pinned 712255ae11e7…` — two algorithms, one file, no label saying so — and @jester spent a
+  # minute reading a correct check as a contradiction. The predictable repair from there is not "label
+  # it", it is somebody "fixing" the pin to match the md5. A green that looks like a mismatch is half a
+  # red, so every hash this report prints is sha256, truncated to the same width, and the word sits
+  # next to the value.
+  sha() { sha256sum "$1" 2>/dev/null | cut -c1-12; }
+  h_new="$(sha "$newest_html")"
+  h_site="$(sha site/latest.html)"
   same="NO — site/latest.html is not the newest artifact"
   [ "$h_new" = "$h_site" ] && same="yes"
-  echo "artifact:  $(basename "$newest_html")  md5 $h_new  ($(wc -c <"$newest_html") B)"
-  [ -n "$newest_json" ] && echo "           $(basename "$newest_json")  md5 $(md5sum "$newest_json" | cut -c1-12)  ($(wc -c <"$newest_json") B)"
-  echo "canonical: site/latest.html md5 ${h_site:-<missing>}  identical: $same"
+  echo "artifact:  $(basename "$newest_html")  sha256 $h_new  ($(wc -c <"$newest_html") B)"
+  [ -n "$newest_json" ] && echo "           $(basename "$newest_json")  sha256 $(sha "$newest_json")  ($(wc -c <"$newest_json") B)"
+  echo "canonical: site/latest.html sha256 ${h_site:-<missing>}  identical: $same"
   [ "$h_new" = "$h_site" ] || fail
 
   # THE STAMP MUST RESOLVE. A `dirty` build names no revision, so the artifact cannot be rebuilt from
@@ -129,11 +136,11 @@ if [ -f "$newest_html" ]; then
       *)  verified="NO — verified_by is '$rel_by', which names nobody; a check is a person, not a word" ;;
     esac
     if [ "$live" = "$rel_html" ]; then
-      echo "release:   $rel_date run $rel_run  pinned ${rel_html:0:12}…  == release: yes"
+      echo "release:   $rel_date run $rel_run  pinned sha256 ${rel_html:0:12}  == release: yes"
       echo "verified:  $verified"
     else
-      echo "release:   $rel_date run $rel_run  pinned ${rel_html:0:12}…"
-      echo "           on disk               ${live:0:12}…  == release: NO (the published pair is"
+      echo "release:   $rel_date run $rel_run  pinned sha256 ${rel_html:0:12}"
+      echo "           on disk                sha256 ${live:0:12}  == release: NO (the published pair is"
       echo "           not the one that was read; a scheduled job rewrites out/ and site/ daily at 13:30)"
       echo "verified:  $verified"
       fail
