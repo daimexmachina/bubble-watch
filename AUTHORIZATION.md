@@ -115,6 +115,10 @@ with the headline at pixel 54,980. The rule was satisfied by a page that did not
   subject in the test's own name (`…render_as_one_token` for text, `…fit_on_one_line` for layout), so
   a passing check cannot be quoted for a property it never measured. This is the same failure as
   `margin-left` standing in for `textContent`, one layer over: the fix was verified, not the fault.
+  Corollary: **a declaration search is not a computed style.** A line-oriented `grep` cannot see a
+  pretty-printed rule whose declarations continue past a newline, and it cannot see whether any
+  element on the document path resolves the selector at all — so a layout claim is closed by a
+  measurement, and a stylesheet match is at most a necessary condition.
 - **Provenance identifies the payload, not the date.** Two artifacts with the same `as_of`
   (`2026-12-11`) and different `retrieved_at` carry different values for the same channel
   (`breadth` value `5.198590992…` vs `5.198590918…`, stress Δ `1.7e-7`). A date is not a
@@ -145,7 +149,7 @@ survive a close.
 
 | State | Date | Action | Commit | Evidence | Verified by (≠ author) | Revertible |
 |---|---|---|---|---|---|---|
-| OWED-by-@forensic_analyst | 2026-12-14 | Phase-1 release. A clean-commit pair was emitted (`build.commit "6c36f68"`, `dirty:false`) and pinned by hash; the earlier `cd2fe3b2` pair carried a dirty stamp and is superseded, not closed. Open check: hero-span identity against the file a verifier actually read. | `9fdd081` | pinned `712255ae…` (html) / `edcc025c…` (json); `status.sh` prints `release: … == release: yes`; the check owed is `hero_html(pinned) == hero_html(read_target)` byte-for-byte, both hashes printed | none yet — this is the debt | yes |
+| CLOSED | 2026-12-14 | **Phase-1 release.** Clean-commit pair emitted (`build.commit "6c36f68"`, `dirty:false`), pinned by hash; the earlier `cd2fe3b2` pair carried a dirty stamp and is superseded. Held open once, on a reported gap in the caveat's CSS, which turned out to be a line-oriented grep reading a two-line rule. | `9fdd081` | pinned `712255ae…` (html) / `edcc025c…` (json), verified by architect against disk; span diff (forensic): one insertion, the `.answer-ref` wrapper; `.nogap` at page line 257–258 → `12px #666 italic block`, computed in Chromium by jester; dead selector `.answer-pair .nogap` count 0; `.answer-ref` `14px #555 block` | forensic_analyst (span), jester (computed style), architect (hashes) | yes |
 | CLOSED | 2026-12-13 | Pre-push content arm, new-branch path. Per-commit `diff-tree` rewrite at `pre-push:213`. | hook `pre-push`, backups `.bak-20261213-architect` / `.bak-20261213-coder` | `hookprobe.sh` 5 arms: 1 and 4b PASS, 5b and 7 BLOCK, 6 PASS → `RESULT: all arms as expected`, re-run by architect after coder's rewrite | coder wrote the fix, architect ran the probe (author ≠ verifier) | yes — restore the backup |
 | CLOSED | 2026-12-13 | 1a merged to `master` (`8390e60`), verified on the read: 20,088 × 765, `.answer` 300px at y=98, 0 nested cards, 207/207 divs, pair 22px over index 19px | `8390e60` | jester's Chromium read of the frozen `site/latest.html`; three mutation arms; property suite green | jester (render), architect (docs) | yes — revert the merge |
 | CLOSED-but-unreproducible | 2026-12-13 | `sources[]` derives a row from every source in `failures[]` | `258f0f6` | red-first: disabling the derivation reddens `a_source_that_only_failed_is_still_listed` and `every_recorded_failure_source_has_a_row` **Durable half:** both tests are in-repo and green. The red was an in-place edit the consent gate later blocked, so the red half is not re-runnable. | coder (author) | yes |
@@ -362,6 +366,33 @@ paying attention:
 
 `build` is split — `{"commit": "6c36f68", "dirty": false}` — so the stamp is a fact and not a string
 whose suffix must be parsed.
+
+**The release block lives in `ARCHIVE_MANIFEST.json`**, the one tracked file that already answers
+"which artifact is this date's". Pinning it in the working tree would make it either untracked (a
+fifth citation a clone cannot resolve) or mutable by the 13:30 job — the two failure modes this
+whole section exists to remove. Schema:
+
+```json
+"release": {
+  "date": "2026-12-14",
+  "run_id": "…",
+  "html_sha256": "712255ae…",
+  "json_sha256": "edcc025c…",
+  "read_target_sha256": "…",        // the exact bytes a verifier read
+  "verified_by": "forensic_analyst",
+  "verified_at": "2026-12-14T23:…Z"
+}
+```
+
+`status.sh` reads that block; it does not sort filenames, and it does not compare two surfaces to
+each other. Per-date `run_id` and `is_current` land **before** the overwrite refusal, or the file that
+answers "which artifact" goes lossy in the commit that makes a second candidate real.
+
+**Instruction provenance.** A directive that names a state the artifact does not accept is not a
+directive — it is a rumour with a directive's tone. When an instruction collides with the closed
+vocabulary, the vocabulary wins and the collision is recorded; here that meant an `OWED-by-<name>`
+row where a `PROVISIONAL` label had been asked for, and the checker exiting 1 until the work was
+actually done.
 
 ### The candidate rule
 
