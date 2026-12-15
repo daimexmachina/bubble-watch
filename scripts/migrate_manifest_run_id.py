@@ -12,6 +12,12 @@ PATH = "ARCHIVE_MANIFEST.json"
 with open(PATH) as f:
     m = json.load(f)
 
+# ALREADY APPLIED — REFUSE TO RUN AGAIN. This script derives `run_id` from position and hard-codes the
+# 2026-12-14 release, so a second run would renumber every date and reset the pin. A migration that can
+# silently undo its own result is worse than no migration.
+if "release" in m:
+    sys.exit(f"{PATH} already has a release block; this migration has been applied — refusing to run")
+
 arts = m["artifacts"]
 # Per-date sequence. Dates with one entry get run_id "1"; the entry that is the date's current pair
 # gets is_current true. Nothing else about an existing row changes.
