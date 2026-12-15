@@ -119,6 +119,12 @@ with the headline at pixel 54,980. The rule was satisfied by a page that did not
   pretty-printed rule whose declarations continue past a newline, and it cannot see whether any
   element on the document path resolves the selector at all — so a layout claim is closed by a
   measurement, and a stylesheet match is at most a necessary condition.
+- **An equality must be printed in the same measure on both sides.** A status line that reads
+  `artifact … md5 b9e9341604de · release … pinned 712255ae11e7 … == release: yes` invites the reader
+  to compare a 32-character digest with a 64-character one and conclude they disagree. The check was
+  correct and the *paste* was ambiguous, which cost a verifier a false alarm — and the predictable
+  repair from there is somebody "fixing" the pin to match the md5. A green that looks like a
+  mismatch is half a red.
 - **Provenance identifies the payload, not the date.** Two artifacts with the same `as_of`
   (`2026-12-11`) and different `retrieved_at` carry different values for the same channel
   (`breadth` value `5.198590992…` vs `5.198590918…`, stress Δ `1.7e-7`). A date is not a
@@ -149,7 +155,7 @@ survive a close.
 
 | State | Date | Action | Commit | Evidence | Verified by (≠ author) | Revertible |
 |---|---|---|---|---|---|---|
-| CLOSED | 2026-12-14 | **Phase-1 release.** Clean-commit pair emitted (`build.commit "6c36f68"`, `dirty:false`), pinned by hash; the earlier `cd2fe3b2` pair carried a dirty stamp and is superseded. Held open once, on a reported gap in the caveat's CSS, which turned out to be a line-oriented grep reading a two-line rule. | `9fdd081` | pinned `712255ae…` (html) / `edcc025c…` (json), verified by architect against disk; span diff (forensic): one insertion, the `.answer-ref` wrapper; `.nogap` at page line 257–258 → `12px #666 italic block`, computed in Chromium by jester; dead selector `.answer-pair .nogap` count 0; `.answer-ref` `14px #555 block` | forensic_analyst (span), jester (computed style), architect (hashes) | yes |
+| CLOSED | 2026-12-14 | **Phase-1 release.** Clean-commit pair emitted (`build.commit "6c36f68"`, `dirty:false`), pinned in the manifest's top-level `release` block; the earlier `cd2fe3b2` pair carried a dirty stamp and is superseded. Held open once, on a reported gap in the caveat's CSS, which turned out to be a line-oriented grep reading a two-line rule. | `9fdd081` → `29e402a` | `ARCHIVE_MANIFEST.json:830` — `release{date, run_id 6c36f68, html 712255ae…, json edcc025c…, verified_by @forensic_analyst, verified_check, read_target 1af525c1…}`; artifact row carries `run_id`/`is_current`/`build`; disk `sha256` matches the block; span diff (forensic): one insertion, the `.answer-ref` wrapper; `.nogap` page lines 257–258 → `12px #666 italic block`, computed by jester; dead selector count 0 | forensic_analyst (span, named as a handle), jester (computed style), architect (manifest + disk hashes) | yes |
 | CLOSED | 2026-12-13 | Pre-push content arm, new-branch path. Per-commit `diff-tree` rewrite at `pre-push:213`. | hook `pre-push`, backups `.bak-20261213-architect` / `.bak-20261213-coder` | `hookprobe.sh` 5 arms: 1 and 4b PASS, 5b and 7 BLOCK, 6 PASS → `RESULT: all arms as expected`, re-run by architect after coder's rewrite | coder wrote the fix, architect ran the probe (author ≠ verifier) | yes — restore the backup |
 | CLOSED | 2026-12-13 | 1a merged to `master` (`8390e60`), verified on the read: 20,088 × 765, `.answer` 300px at y=98, 0 nested cards, 207/207 divs, pair 22px over index 19px | `8390e60` | jester's Chromium read of the frozen `site/latest.html`; three mutation arms; property suite green | jester (render), architect (docs) | yes — revert the merge |
 | CLOSED-but-unreproducible | 2026-12-13 | `sources[]` derives a row from every source in `failures[]` | `258f0f6` | red-first: disabling the derivation reddens `a_source_that_only_failed_is_still_listed` and `every_recorded_failure_source_has_a_row` **Durable half:** both tests are in-repo and green. The red was an in-place edit the consent gate later blocked, so the red half is not re-runnable. | coder (author) | yes |
@@ -403,6 +409,7 @@ becoming interesting: every cycle so far has been extended by something true, ch
 
 | found | candidate | why it is not in phase 1 |
 |---|---|---|
+| 2026-12-14 | `verified_at` names the ledger-close commit time, not the moment the check ran | nobody captured that instant; `verified_check` carries what was run, so the claim does not rest on the timestamp. Phase-2 nit: split into `recorded_at` (what this is) and leave `verified_at` for a real clock |
 | 2026-12-14 | `partial` status for channels scoring on some queries (25 historical channel-runs read as complete) | owner-gated; phase 2 decision |
 | 2026-12-14 | `confidence` redefinition so the word matches what readers hear | owner-gated; would break comparability across 85 archived runs |
 | 2026-12-14 | dated-event feed for private builders (the nscale-class pause) | needs channel-availability monitoring first; `distress_events` was dark 58 of 85 runs |
