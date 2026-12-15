@@ -198,6 +198,44 @@ fn the_build_block_names_the_code_that_ran() {
     assert_eq!(b.cache_dir, "data/cache");
 }
 
+/// A SECOND EMIT FOR THE SAME DATE MUST NOT TOUCH THE FIRST.
+///
+/// This is the rule the 13:30 job broke: it rewrote `out/<date>.{json,html}` in place every day, so a
+/// dated file was whatever the last run left there, the manifest pinned hashes that no longer matched
+/// the disk, and a verifier's read attached to a document already replaced. The guard asserts the
+/// defect — the first pair's BYTES are still the first pair's bytes after a rerun — not the mechanism.
+#[test]
+fn a_second_emit_for_one_date_does_not_touch_the_first() {
+    let dir = scratch("immutable");
+    let r = bubble_watch::pipeline(&cfg(), true, Some(cache_dir())).0;
+    let clean = bubble_watch::build_info::BuildInfo {
+        commit: "abc1234".into(),
+        dirty: false,
+        ..Default::default()
+    };
+    let (j1, h1) = bubble_watch::report::emit_release_pair(&dir, "2026-12-14", &r, &clean, false)
+        .expect("the first emit is allowed");
+    let first_json = std::fs::read(&j1).unwrap();
+    let first_html = std::fs::read(&h1).unwrap();
+
+    let (j2, h2) = bubble_watch::report::emit_release_pair(&dir, "2026-12-14", &r, &clean, false)
+        .expect("a rerun is allowed, it just may not overwrite");
+    assert_ne!(j1, j2, "the rerun must land somewhere else");
+    assert!(j2.to_string_lossy().contains("abc1234"), "{}", j2.display());
+    assert_eq!(
+        std::fs::read(&j1).unwrap(),
+        first_json,
+        "the first pair's JSON changed; a dated artifact is immutable"
+    );
+    assert_eq!(std::fs::read(&h1).unwrap(), first_html, "the first pair's HTML changed");
+
+    // and a third run cannot collide with the second either
+    let (j3, _) = bubble_watch::report::emit_release_pair(&dir, "2026-12-14", &r, &clean, false)
+        .unwrap();
+    assert_ne!(j3, j2);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The emit REFUSES a dirty stamp, and the refusal is at the only place that writes the pair.
 #[test]
 fn a_dirty_build_is_refused_at_the_emit_not_only_in_a_script() {

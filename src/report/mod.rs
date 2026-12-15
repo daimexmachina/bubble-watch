@@ -969,7 +969,29 @@ pub fn emit_release_pair(
             build.commit, build.dirty
         ));
     }
-    emit_pair_with_build(dir, stem, r, Some(build), pretty)
+    // A DATED ARTIFACT IS IMMUTABLE. Until 2026-12-14 the 13:30 job rewrote `out/<date>.{json,html}`
+    // in place every day, so a "dated" file was whatever the last run left there: `ARCHIVE_MANIFEST`
+    // pinned hashes that no longer described the disk, a verifier's read attached to a document that
+    // had already been replaced, and the pin itself went stale within the same hour it was written.
+    // A second emit for a date that already exists now writes a run-id-suffixed pair beside the first
+    // and says so; it never touches the bytes that were there before.
+    let mut chosen = stem.to_string();
+    if dir.join(format!("{stem}.json")).exists() {
+        chosen = format!("{stem}.{}", build.commit);
+        let mut n = 2;
+        while dir.join(format!("{chosen}.json")).exists() {
+            chosen = format!("{stem}.{}-{n}", build.commit);
+            n += 1;
+        }
+    }
+    let (j, h) = emit_pair_with_build(dir, &chosen, r, Some(build), pretty)?;
+    if chosen != stem {
+        println!(
+            "note: {stem}.json already exists and is immutable; this run was written as {chosen} \
+             instead. The earlier pair is unchanged — a rerun must never overwrite a dated artifact."
+        );
+    }
+    Ok((j, h))
 }
 
 pub(crate) fn gap_facts(

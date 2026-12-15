@@ -68,10 +68,25 @@ else
   fail
 fi
 
-# 2. The published pair: newest by name, and whether the canonical file equals it.
-newest_json="$(ls -1 out/ai-bubble-watch-*.json 2>/dev/null | sort | tail -1)"
-newest_html="$(ls -1 out/ai-bubble-watch-*.html 2>/dev/null | sort | tail -1)"
-if [ -n "$newest_html" ]; then
+# 2. The published pair, read from the MANIFEST, never by sorting filenames.
+#
+# `ls | sort | tail -1` was the first version and it was a false-alarm generator waiting to happen: the
+# moment a date has two runs the "newest" is whichever suffix sorts last alphabetically, so the release
+# check would go NO on a day when both files were correct. The manifest answers "which artifact is this
+# date's" and "what is the release" in one read, and it is the same read — one fact, one home.
+MANIFEST=ARCHIVE_MANIFEST.json
+rel_date="$(grep -o '"date": *"[0-9-]*"' "$MANIFEST" | tail -1 | cut -d'"' -f4)"
+rel_run="$(grep -o '"run_id": *"[^"]*"' "$MANIFEST" | tail -1 | cut -d'"' -f4)"
+rel_html="$(grep -o '"html_sha256": *"[a-f0-9]*"' "$MANIFEST" | tail -1 | cut -d'"' -f4)"
+rel_json="$(grep -o '"json_sha256": *"[a-f0-9]*"' "$MANIFEST" | tail -1 | cut -d'"' -f4)"
+rel_by="$(grep -o '"verified_by": *"[^"]*"' "$MANIFEST" | tail -1 | cut -d'"' -f4)"
+rel_at="$(grep -o '"verified_at": *"[^"]*"' "$MANIFEST" | tail -1 | cut -d'"' -f4)"
+
+base="out/ai-bubble-watch-${rel_date}"
+newest_html="${base}.${rel_run}.html"
+newest_json="${base}.${rel_run}.json"
+[ -f "$newest_html" ] || { newest_html="${base}.html"; newest_json="${base}.json"; }
+if [ -f "$newest_html" ]; then
   h_new="$(md5sum "$newest_html" | cut -c1-12)"
   h_site="$(md5sum site/latest.html 2>/dev/null | cut -c1-12)"
   same="NO — site/latest.html is not the newest artifact"
@@ -98,29 +113,37 @@ if [ -n "$newest_html" ]; then
     fi
   fi
 
-  # THE RELEASE POINT IS A HASH, NOT A POINTER. `identical: yes` compares the two surfaces to EACH
-  # OTHER, so it is satisfied by any pair that moved together — and a 13:30 timer rewrites both. This
-  # compares the published bytes to the pair that was actually read, so a scheduled re-emit shows up
-  # as `== release: no` instead of as a green that means "both files are still one file".
-  if [ -f RELEASE.json ]; then
-    rel="$(grep -o '"html_sha256": *"[a-f0-9]*"' RELEASE.json | head -1 | cut -d'"' -f4)"
-    who="$(grep -o '"verified_by": *"[^"]*"' RELEASE.json | head -1 | cut -d'"' -f4)"
-    when="$(grep -o '"read_at": *"[^"]*"' RELEASE.json | head -1 | cut -d'"' -f4)"
-    if [ -n "$newest_html" ] && [ -n "$rel" ]; then
-      live="$(sha256sum "$newest_html" | cut -d' ' -f1)"
-      if [ "$live" = "$rel" ]; then
-        echo "release:   pinned ${rel:0:12}… read by $who at $when — == release: yes"
-      else
-        echo "release:   pinned ${rel:0:12}… read by $who at $when"
-        echo "           latest   ${live:0:12}… — == release: NO (the published pair is not the one"
-        echo "           that was read; a scheduled job rewrites out/ and site/ daily at 13:30)"
-        fail
-      fi
+  # THE RELEASE POINT IS A HASH IN THE MANIFEST, NOT A POINTER AND NOT A SECOND FILE.
+  # `identical: yes` above compares the two surfaces to EACH OTHER, so it is satisfied by any pair that
+  # moved together — and a 13:30 timer rewrites both. This compares the bytes on disk to the pair that
+  # was actually read, so a scheduled re-emit shows up as `== release: no` instead of as a green that
+  # means "both files are still one file".
+  #
+  # `verified:` is DERIVED, not stored: a participant handle is a name, a status word is not. The first
+  # pin carried `"verified_by":"pending-forensic-hero-span"` — a value that had to be parsed to be
+  # believed, which is the same defect as `"990a771-dirty"` one field over.
+  if [ -n "$rel_html" ]; then
+    live="$(sha256sum "$newest_html" | cut -d' ' -f1)"
+    case "$rel_by" in
+      @*) verified="yes — $rel_by at $rel_at" ;;
+      *)  verified="NO — verified_by is '$rel_by', which names nobody; a check is a person, not a word" ;;
+    esac
+    if [ "$live" = "$rel_html" ]; then
+      echo "release:   $rel_date run $rel_run  pinned ${rel_html:0:12}…  == release: yes"
+      echo "verified:  $verified"
+    else
+      echo "release:   $rel_date run $rel_run  pinned ${rel_html:0:12}…"
+      echo "           on disk               ${live:0:12}…  == release: NO (the published pair is"
+      echo "           not the one that was read; a scheduled job rewrites out/ and site/ daily at 13:30)"
+      echo "verified:  $verified"
+      fail
     fi
+    case "$rel_by" in @*) ;; *) fail ;; esac
   else
-    echo "release:   no RELEASE.json — nothing pins the pair a verifier read; == release: unknown"
+    echo "release:   the manifest carries no release block — nothing pins the pair a verifier read"
     fail
   fi
+
 else
   echo "release:   NOT VERIFIABLE FROM THIS CHECKOUT — out/ and site/ are untracked, so no clone"
   echo "           can prove anything about the release. This is criterion 3a (the tool travels),"

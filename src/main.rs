@@ -537,14 +537,20 @@ fn run(cli: &Cli) -> Result<(), String> {
             // The daily job runs THIS command, so this is the one place a failure has to be visible.
             note_failures(&obs);
             std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
-            let json_path = out.join(format!("{}.json", name));
-            let html_path = out.join(format!("{}.html", name));
             // ORDER: say what happened, then refuse, then publish. Emitting before this point meant a
             // run that failed its own filing contract still left a page behind it — and, after the
             // dirty-build refusal landed, it also meant a refused-record run exited 2 instead of 5,
             // because the publish failure arrived first and spoke about the wrong thing.
             let build = bubble_watch::build_info::collect(Some(out.as_path()));
-            report::emit_release_pair(out, name, &r, &build, true)?;
+            // A RECORDED run is archive material and must be traceable to a commit; an unrecorded one
+            // (offline, refused, `--no-record`) is scratch and is written with `dirty:true` intact.
+            // Requiring a clean tree for the scratch path too would red the suite for a fact about the
+            // developer's working directory — the guard that gets deleted instead of obeyed.
+            let (json_path, html_path) = if !*no_record && r.trend.recorded {
+                report::emit_release_pair(out, name, &r, &build, true)?
+            } else {
+                report::emit_pair_with_build(out, name, &r, Some(&build), true)?
+            };
             println!("wrote {}", json_path.display());
             println!("wrote {}", html_path.display());
             print_human(&r);
@@ -638,10 +644,8 @@ fn run(cli: &Cli) -> Result<(), String> {
             if let Some(rdir) = report_out {
                 let date = bubble_watch::history::date_of(&r.generated_at);
                 std::fs::create_dir_all(rdir).map_err(|e| e.to_string())?;
-                let json_path = rdir.join(format!("ai-bubble-watch-{}.json", date));
-                let html_path = rdir.join(format!("ai-bubble-watch-{}.html", date));
                 let build = bubble_watch::build_info::collect(cache.as_deref());
-                report::emit_release_pair(
+                let (json_path, html_path) = report::emit_release_pair(
                     &rdir,
                     &format!("ai-bubble-watch-{}", date),
                     &r,
