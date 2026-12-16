@@ -1,4 +1,0 @@
-{
- "superseded_by": "ARCHIVE_MANIFEST.json#release",
- "note": "This file carries no hash, no run id and no verification status any more. The pin lives in the manifest's top-level `release` block so that one fact has one home — two files recording the same hash is `failures[]`/`reason`/`sources[]` again, and the previous content here still said `verified_by: pending-forensic-hero-span` while the ledger said the check had passed. `status.sh` reads only the manifest. The pair this file used to pin is still recorded, verbatim, in the manifest's release block: date 2026-12-14, run 6c36f68, html 712255ae…, read target 1af525c1…. Deleting this stub would remove a tracked artifact, which is owner-class under row 8: @orchestrator's call, not the author's."
-}
