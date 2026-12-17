@@ -87,21 +87,21 @@ newest_html="${base}.${rel_run}.html"
 newest_json="${base}.${rel_run}.json"
 [ -f "$newest_html" ] || { newest_html="${base}.html"; newest_json="${base}.json"; }
 if [ -f "$newest_html" ]; then
-  # ONE MEASURE ON BOTH SIDES OF EVERY EQUALITY. This block printed `md5 b9e9341604de…` twelve lines
-  # above `pinned 712255ae11e7…` — two algorithms, one file, no label saying so — and @jester spent a
-  # minute reading a correct check as a contradiction. The predictable repair from there is not "label
-  # it", it is somebody "fixing" the pin to match the md5. A green that looks like a mismatch is half a
-  # red, so every hash this report prints is sha256, truncated to the same width, and the word sits
-  # next to the value.
+  # ONE MEASURE ON BOTH SIDES OF EVERY EQUALITY, and TWO DIFFERENT QUESTIONS, not one.
+  #
+  # Two corrections landed here, a day apart, and the second is the same defect as the first one layer
+  # up. (1) The block printed `md5 …` above `pinned …` — two algorithms, one file, no label — and
+  # @jester read a correct check as a contradiction. Every hash is sha256 now, same width, same word.
+  # (2) `canonical: identical: NO` on 2026-12-17 was a FALSE ALARM: the release pin names 2026-12-14,
+  # the 13:30 job had published 2026-12-16 to `site/latest.html`, and the report called a healthy
+  # system broken. A pinned date is immutable and a canonical pointer moves daily; comparing them to
+  # each other compares two different questions. So:
+  #   artifact / release — are the PINNED date's bytes still the bytes that were verified?
+  #   latest            — WHICH dated artifact is site/latest.html? Answered by hash, never by sorting.
   sha() { sha256sum "$1" 2>/dev/null | cut -c1-12; }
   h_new="$(sha "$newest_html")"
-  h_site="$(sha site/latest.html)"
-  same="NO — site/latest.html is not the newest artifact"
-  [ "$h_new" = "$h_site" ] && same="yes"
-  echo "artifact:  $(basename "$newest_html")  sha256 $h_new  ($(wc -c <"$newest_html") B)"
+  echo "artifact:  $(basename "$newest_html")  sha256 $h_new  ($(wc -c <"$newest_html") B)  [pinned release]"
   [ -n "$newest_json" ] && echo "           $(basename "$newest_json")  sha256 $(sha "$newest_json")  ($(wc -c <"$newest_json") B)"
-  echo "canonical: site/latest.html sha256 ${h_site:-<missing>}  identical: $same"
-  [ "$h_new" = "$h_site" ] || fail
 
   # THE STAMP MUST RESOLVE. A `dirty` build names no revision, so the artifact cannot be rebuilt from
   # any commit — evidence, not a release. Refused at the emit since 2026-12-14; checked here because
@@ -146,6 +146,29 @@ if [ -f "$newest_html" ]; then
       fail
     fi
     case "$rel_by" in @*) ;; *) fail ;; esac
+
+    # WHICH dated artifact is site/latest.html? Answered by CONTENT HASH, never by filename sort: the
+    # day a date has two runs (a rerun with a commit suffix) "whichever sorts last" stops being the
+    # same question as "whichever is newest". A pointer that matches no artifact in out/ is a real
+    # failure: the canonical page would be a document the archive does not hold.
+    h_site_full="$(sha256sum site/latest.html 2>/dev/null | cut -d' ' -f1)"
+    match=""
+    for f in out/ai-bubble-watch-*.html; do
+      [ -f "$f" ] || continue
+      if [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$h_site_full" ]; then match="$f"; break; fi
+    done
+    if [ -z "$h_site_full" ]; then
+      echo "latest:    site/latest.html is missing — no canonical page to identify"
+      fail
+    elif [ -z "$match" ]; then
+      echo "latest:    site/latest.html sha256 ${h_site_full:0:12} matches NO artifact in out/ —"
+      echo "           the canonical page is not a pair the archive holds"
+      fail
+    else
+      echo "latest:    site/latest.html sha256 ${h_site_full:0:12} == $(basename "$match")  yes"
+      echo "current:   $(basename "$match") (the daily job publishes a newer date; the release pin"
+      echo "           stays on ${rel_date} and that is not a mismatch — it is two different questions)"
+    fi
   else
     echo "release:   the manifest carries no release block — nothing pins the pair a verifier read"
     fail
