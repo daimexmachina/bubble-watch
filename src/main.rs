@@ -770,6 +770,20 @@ fn gen_site(
 ) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
 
+    // THE CANONICAL PAGE MUST BE THE SAME DOCUMENT AS THE DATED ARTIFACT.
+    // `out/<date>.html` is rendered from the JSON as it was written to disk (see
+    // `report::emit_pair_with_build`), so `site/latest.html` must come from the same round-trip or
+    // the two disagree whenever a float lands on a rounding boundary. Measured 2026-12-17:
+    // `gpu_rents` delta printed +11.1 from the in-memory Report and +11.2 from the JSON, the two
+    // files had the same byte length and different hashes, and `status.sh`'s `latest:` check —
+    // which matches the canonical page to an artifact by content hash — failed for a reason no
+    // reader could have guessed from the page. Round-trip first, then render one thing.
+    let round_tripped: bubble_watch::model::Report =
+        serde_json::from_str(&bubble_watch::report::json::to_json(latest, false)).map_err(|e| {
+            format!("the current report does not survive its own JSON round-trip: {e}")
+        })?;
+    let latest = &round_tripped;
+
     let (points, warnings) = bubble_watch::history::load(history_dir);
     for w in &warnings {
         eprintln!("warning: {}", w);
