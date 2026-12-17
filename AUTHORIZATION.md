@@ -413,3 +413,56 @@ becoming interesting: every cycle so far has been extended by something true, ch
 | 2026-12-14 | `partial` status for channels scoring on some queries (25 historical channel-runs read as complete) | owner-gated; phase 2 decision |
 | 2026-12-14 | `confidence` redefinition so the word matches what readers hear | owner-gated; would break comparability across 85 archived runs |
 | 2026-12-14 | dated-event feed for private builders (the nscale-class pause) | needs channel-availability monitoring first; `distress_events` was dark 58 of 85 runs |
+| 2026-12-17 | `out/` holds 2026-12-15 and 2026-12-16 pairs with no `artifacts[]` row — the manifest's newest date is still 2026-12-14 | the daily job publishes and nothing records it; 2A item — the emit appends the row (`run_id`/`is_current`) or refuses to publish without one |
+| 2026-12-17 | `status.sh` cannot see a *stale* publication: it asks whether the pointer matches an artifact we hold, not whether today's publish happened | 2A item — an age line on `latest:`; the 13:30 run appears not to have fired on 2026-12-17 and the tool was green |
+
+## 9. Phase 2 — three tracks (opened 2026-12-17)
+
+Phase 1 delivered an instrument that tells the truth about itself: two dials, coverage, a qualified
+label, a pinned release. Phase 2 is about what it can see, and the gap is now **chosen** rather than
+blind — which is why two of the three tracks are decisions or research, not code.
+
+### 2A — code, no owner gate, starts now
+
+| item | why |
+|---|---|
+| weight-prose guard | landed `a912070` — a rationale saying `SCORED AT WEIGHT 6.0` against a field of `3.0`. Only the binding form is asserted (rationales discuss other channels' weights constantly); a count assertion keeps the phrasing from changing silently |
+| saturation labelling | `freshness`: **17.0 of 225 weight (7.6%) is frozen** at its top anchor (`foreign_interest`, `frontier_premium`, `grid_cancellations`). A saturated channel stops measuring and starts asserting; an `at_ceiling` flag plus a headline line — coverage cannot show a constant inside itself |
+| manifest row from the emit | `out/` has 12-15 and 12-16 with no `artifacts[]` row; the archive's only index stops at 12-14 |
+| stale-publication line | `latest:` answers "does the pointer match an artifact we hold", never "did today's run happen" |
+| availability monitoring | `distress_events` was dark 58 of 84 runs, healed with no recorded cause and no regression test |
+| `verified_at` / `recorded_at` | the field currently names the ledger-close time |
+| guard v2 remainder | the blocklist's two missing shapes |
+
+### 2B — owner decisions, written as options
+
+**Decision 1 — `credit_tail` / `cp_funding` weighting** (both measured, both `weight 0.0` with a
+ladder proposed and unset; history ~3 years, set by a FRED licence window):
+
+| option | what it does | cost |
+|---|---|---|
+| A. leave weight 0 | the loudest financing signal never votes | none |
+| B. anchor on 3 years, weight it | moves the composite | a p99 that was one bad week becomes "normal"; no 2008 in the window |
+| C. weight 0, promote into the hero as *uncalibrated — no vote* | the 10.00 reading reaches the reader with no vote it can't earn | none — `measured_unscored`, applied to the channel that deserves it |
+
+Recommend **C now**, **B only** when the window is long enough or a second source (as `cp_funding`'s
+does) reaches 2008.
+
+**Decision 2 — ladder re-anchoring** for the three saturated channels: later, when there is a
+rationale for the new tail. Labelling is not gated on it.
+
+**Decision 3 — `partial` status:** recommend yes. **Decision 4 — `confidence` redefinition:** recommend no.
+
+### 2C — research before code
+
+For private builders (nscale, Crusoe, Lambda): **what publishes a machine-readable, dated signal** —
+pause notices, tender cancellations, IPO withdrawals — and who is authoritative? Listed borrowers
+are visible only through equity drawdowns; a private pause leaves no trace. If the answer is "press
+releases and nobody's feed", the honest outcome is a human-entered, sourced, decaying rubric channel
+on `circularity`'s pattern — a scope decision before it is work. Precondition: availability
+monitoring, because the event channel this would sit beside went dark 58 of 84 times and healed
+unexplained.
+
+**The rule this round paid for:** when a check says NO, the first question is whether its two sides
+measure the same thing. A pinned release compared against a daily pointer answers NO every night
+after the first — same class as md5 beside sha256.
