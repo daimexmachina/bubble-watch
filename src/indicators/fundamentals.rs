@@ -3081,7 +3081,7 @@ impl Indicator for LeveragedBuilderStress {
                  above as credit DISTRESS — while this model's own scored `credit_hy` read 25/100, \
                  because BAA10Y is broad investment-grade credit at its 2nd percentile since 1986 and \
                  says nothing about AI-specific credit. Analysts call these names the subprime tranche \
-                 of the AI trade. SCORED AT WEIGHT 6.0, which makes the old \"cannot move the composite\" claim \
+                 of the AI trade. SCORED AT WEIGHT 3.0, which makes the old \"cannot move the composite\" claim \
                  false. THE PRE-REGISTERED GATE FAILED: no lead/lag gate passed for this channel, and a \
                  channel added on the strength of a narrative is exactly how a model acquires a trailing \
                  indicator with real weight — which is why the direction is recorded as an ASSERTED \

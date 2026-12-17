@@ -544,6 +544,69 @@ fn the_rendered_report_carries_its_own_drift_caveats() {
     assert!(r.drift.is_some(), "the report must carry an attribution");
 }
 
+/// A weight named inside a channel's own prose must BE the weight it carries.
+///
+/// THE DEFECT THIS GUARDS: `leveraged_builder_stress`'s shipped detail said "SCORED AT WEIGHT 6.0"
+/// while its `weight` field read 3.0 — the config moved and the prose did not. It is the 545/547 drift
+/// inside a string that ships to the reader in the JSON report, one key away from the number it
+/// contradicts. The first version of this test read `IndicatorCfg::rationale` and found ZERO claims,
+/// because the binding sentence is generated in code (`src/indicators/fundamentals.rs`) and lands in
+/// `reading.detail`, not in the config file: the guard was looking in the field that cannot drift.
+///
+/// SCOPE, deliberately narrow: only the BINDING form "SCORED AT WEIGHT <n>" is asserted — the sentence
+/// that claims THIS channel's own weight. Rationales discuss other channels' weights constantly
+/// ("carried at weight 16", "retired to weight 0"), and a guard that read every "weight <num>" would
+/// red on true prose and be edited rather than obeyed.
+#[test]
+fn a_weight_named_in_a_channels_own_prose_is_the_weight_it_carries() {
+    let cfg = cfg();
+    let cache = std::path::PathBuf::from("data/cache");
+    assert!(cache.is_dir(), "the offline cache is required for this test");
+    let (r, _) = bubble_watch::pipeline(&cfg, true, Some(cache));
+
+    let mut checked = 0usize;
+    let mut drift = Vec::new();
+    for ind in &r.indicators {
+        let mut texts: Vec<&str> = vec![ind.rationale.as_str()];
+        if let bubble_watch::model::Reading::Scored { detail, .. } = &ind.reading {
+            texts.push(detail.as_str());
+        }
+        for text in texts {
+            let low = text.to_lowercase();
+            let mut from = 0usize;
+            while let Some(at) = low[from..].find("scored at weight") {
+                let start = from + at + "scored at weight".len();
+                let num: String = text[start..]
+                    .chars()
+                    .skip_while(|ch| ch.is_whitespace())
+                    .take_while(|ch| ch.is_ascii_digit() || *ch == '.')
+                    .collect();
+                if let Ok(stated) = num.trim_end_matches('.').parse::<f64>() {
+                    checked += 1;
+                    if (stated - ind.weight).abs() > 1e-9 {
+                        drift.push(format!(
+                            "{}: prose says SCORED AT WEIGHT {stated}, weight field is {}",
+                            ind.id, ind.weight
+                        ));
+                    }
+                }
+                from = start;
+            }
+        }
+    }
+    assert!(
+        checked >= 2,
+        "the guard found only {checked} binding weight claim(s) across {} readings — the phrasing \
+         changed and the guard is now asserting nothing; fix the marker, not the count",
+        r.indicators.len()
+    );
+    assert!(
+        drift.is_empty(),
+        "weight prose drifted from the weight field:\n  {}",
+        drift.join("\n  ")
+    );
+}
+
 #[test]
 fn the_docs_do_not_contradict_the_build() {
     // DOCS THAT STATE NUMBERS DRIFT THE MOMENT THOSE NUMBERS CHANGE, AND NOTHING FAILS WHEN THEY DO.
