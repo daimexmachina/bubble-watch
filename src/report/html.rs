@@ -119,7 +119,7 @@ fn dial_history_note(r: &Report) -> String {
         })
         .collect();
     format!(
-        "<span class='nogap'>dial ranges over {days} recorded days: {}. An unchanged dial is not a \
+        "<span class='nogap'>dial ranges over {days} days: {}. An unchanged dial is not a \
          calm one — monthly and annual inputs cannot move between releases.</span>",
         parts.join(", ")
     )
@@ -3002,7 +3002,7 @@ mod tests {
             "the archive holds two dated dial readings, so the no-history note is FALSE"
         );
         assert!(
-            doc.contains("over 2 recorded days"),
+            doc.contains("over 2 days"),
             "the range line must name how many days carry dial readings"
         );
         assert!(
