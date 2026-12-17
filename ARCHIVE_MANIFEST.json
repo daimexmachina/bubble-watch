@@ -824,6 +824,32 @@
     "commit": "6c36f68",
     "dirty": false
    }
+  },
+  {
+   "date": "2026-12-15",
+   "run_id": "c214fb5",
+   "html_sha256": "9fa35af76b8a5526ec555cdc434d81d1cae32dc561aea53f0d8ac054e28cfa12",
+   "html_bytes": 159724,
+   "json_sha256": "4bebb6288573c74e966c248f0f9be32c1d0c374c6132a122809c06de9e9b6224",
+   "json_bytes": 251557,
+   "build": {
+    "commit": "c214fb5",
+    "dirty": false
+   },
+   "is_current": true
+  },
+  {
+   "date": "2026-12-16",
+   "run_id": "c214fb5",
+   "html_sha256": "d0fb65f25669e3bea2238639b4bef380ccab52d74b2da163e4d153f686b429e0",
+   "html_bytes": 159590,
+   "json_sha256": "e8516d233949f517bf9bf0ca60fdf1270369fe75d1bb91dffe3ae170593025e3",
+   "json_bytes": 252543,
+   "build": {
+    "commit": "c214fb5",
+    "dirty": false
+   },
+   "is_current": true
   }
  ],
  "scratch_copies_seen": 9,

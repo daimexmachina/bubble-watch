@@ -142,6 +142,22 @@ fi
 "$BIN" site --out "$REPO/site" --history-dir "$REPO/data/history" --report-out "$REPO/out"
 rc=$?
 
+# ------------------------------------------------------------- manifest ----
+#
+# THE MANIFEST IS GENERATED FROM WHAT WAS JUST PUBLISHED, NOT APPENDED BY HAND.
+# For two days (2026-12-15, 2026-12-16) this job published artifacts that never reached
+# ARCHIVE_MANIFEST.json, because the manifest was maintained by hand and nothing here called it —
+# and every guard in the repo read green, since a manifest that doesn't know about an artifact
+# doesn't disagree with anything. One writer: `scripts/manifest.py` derives each row's hashes from
+# the bytes on disk. Running it is idempotent; `--check` fails when out/ and the manifest disagree.
+if [ "$rc" -eq 0 ]; then
+  python3 "$REPO/scripts/manifest.py" || {
+    echo "ERROR: the manifest could not be regenerated after a successful publish." >&2
+    rc=1
+  }
+  python3 "$REPO/scripts/manifest.py" --check || rc=1
+fi
+
 # ---------------------------------------------------------------- gap check ----
 #
 # A daily series with a hole in it fails SILENTLY: nothing errors, and `trend` spans

@@ -169,6 +169,19 @@ if [ -f "$newest_html" ]; then
       echo "current:   $(basename "$match") (the daily job publishes a newer date; the release pin"
       echo "           stays on ${rel_date} and that is not a mismatch — it is two different questions)"
     fi
+
+    # THE ARCHIVE INDEX MUST KNOW EVERY PUBLISHED PAIR. For two days (12-15, 12-16) the job published
+    # artifacts the manifest had no row for, and this report read green throughout — a manifest that
+    # does not know an artifact exists cannot disagree with it. The check is the generator's, so the
+    # rule ("hashes derive from the bytes") is enforced by the code that derives them.
+    if mf_out="$(python3 scripts/manifest.py --check 2>&1)"; then
+      echo "$mf_out"
+    else
+      echo "$mf_out" | sed 's/^/           /'
+      echo "manifest:  the archive index does not describe what is in out/ — regenerate it"
+      echo "           (python3 scripts/manifest.py); it is derived, never hand-edited"
+      fail
+    fi
   else
     echo "release:   the manifest carries no release block — nothing pins the pair a verifier read"
     fail

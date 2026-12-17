@@ -58,12 +58,71 @@ fn stress_pair(then: f64, now: f64) -> (String, String) {
 }
 
 
-/// Days of dial history the report can cite. Zero today, by design: `sub_scores` are stored in
-/// `runs.jsonl` from 2026-12-13 onward and the report carries no dial series yet, so the hero states
-/// that the promoted quantity has no provenance rather than leaving the reader to assume it has.
-/// When a dial series exists, this returns its length and the line disappears on its own.
-fn dial_history_days(_r: &Report) -> usize {
-    0
+/// The dials across the recorded archive: how many DISTINCT days carry dial readings, and the
+/// min/max each dial took on them.
+///
+/// WHY THIS IS NO LONGER A STUB. Until 2026-12-17 this returned 0 unconditionally ("Zero today, by
+/// design"), so the page printed *"no dial history before this run — ranges appear from tomorrow"* on
+/// 2026-12-14, 12-15 AND 12-16 while `data/history/runs.jsonl` held three days of dial readings —
+/// pricing 35.77 → 39.26, i.e. 3.5 points of movement the pair exists to show. @jester read the live
+/// page and found a caveat making a promise nothing was wired to: a sentence that would still say
+/// "tomorrow" on the day the ranges arrived. A caveat that states a promise must read the condition
+/// that ends it.
+///
+/// It reads `TrendPoint::sub_scores`, the field added on 2026-12-13 for exactly this and never read
+/// back. Points without dial readings (runs before that date) are absent, never zero-filled.
+fn dial_history(r: &Report) -> (usize, Vec<(&'static str, f64, f64)>) {
+    let mut dates: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+    let mut per: Vec<(&'static str, f64, f64)> = Vec::new();
+    for key in ["strain", "pricing"] {
+        let (mut lo, mut hi, mut n) = (f64::INFINITY, f64::NEG_INFINITY, 0usize);
+        for p in &r.trend.points {
+            if let Some(v) = p.sub_scores.get(key) {
+                dates.insert(p.date.as_str());
+                lo = lo.min(*v);
+                hi = hi.max(*v);
+                n += 1;
+            }
+        }
+        if n > 0 {
+            per.push((key, lo, hi));
+        }
+    }
+    (dates.len(), per)
+}
+
+/// The provenance line for the dials: ranges when the archive can carry them, the honest
+/// no-history note when it cannot.
+///
+/// A FLAT RANGE IS NOT A QUIET DIAL, and the line says so rather than letting `59.5–59.5` read as
+/// calm: buildout is 59.545 on every recorded day because its three inputs are monthly/annual series
+/// between releases, while pricing moved 3.5 points over the same days. Printing both as bare
+/// ranges would collapse three different flatnesses — cadence, frozen, quiet — into one string.
+fn dial_history_note(r: &Report) -> String {
+    let (days, per) = dial_history(r);
+    if days < 2 || per.is_empty() {
+        return "<span class='nogap'>no dial history before this run — ranges appear from tomorrow</span>"
+            .to_string();
+    }
+    let parts: Vec<String> = per
+        .iter()
+        .map(|(key, lo, hi)| {
+            // FLATNESS IS DECIDED AT DISPLAY PRECISION. 52.75 and 52.81 print as the same 52.8, so
+            // calling that a range would show `52.8–52.8` next to a dial that genuinely moved — the
+            // same "no value finer than it is displayed" rule the JSON already follows.
+            let (a, b) = (format!("{lo:.1}"), format!("{hi:.1}"));
+            if a == b {
+                format!("{key} {a} on all {days} days")
+            } else {
+                format!("{key} {a}–{b}")
+            }
+        })
+        .collect();
+    format!(
+        "<span class='nogap'>dial ranges over {days} recorded days: {}. An unchanged dial is not a \
+         calm one — monthly and annual inputs cannot move between releases.</span>",
+        parts.join(", ")
+    )
 }
 
 fn gauge(score: f64) -> String {
@@ -1640,12 +1699,7 @@ pub fn render(r: &Report) -> String {
     // READING ORDER: the no-history note is the provenance of the DIALS, so it belongs after the
     // status, not wedged between the pair and the badge — a scanning reader should meet number, then
     // status, then caveat. Defined outside the match because the answer template needs it as well.
-    let provenance = if dial_history_days(&r) > 0 {
-        String::new()
-    } else {
-        "<span class='nogap'>no dial history before this run — ranges appear from tomorrow</span>"
-            .to_string()
-    };
+    let provenance = dial_history_note(&r);
     let pair = match (dial("strain"), dial("pricing")) {
         (Some(st), Some(pr)) => {
             // THE GAP IS THE THESIS, SO THE PAGE MUST SAY IT. Measured 2026-12-13 after jester read
@@ -2913,6 +2967,58 @@ mod tests {
         assert!(
             text.contains("published index"),
             "the label must still name the quantity: {text:?}"
+        );
+    }
+
+    #[test]
+    fn a_range_replaces_the_no_history_note_once_the_archive_carries_dial_history() {
+        // THE PROMISE WITH AN EXPIRY DATE. The page printed "no dial history before this run — ranges
+        // appear from tomorrow" on 12-14, 12-15 and 12-16 while runs.jsonl held three days of dial
+        // readings. The note must be gated on the DATA, not on a stub that returns 0.
+        let mut r = report_with_sub_scores(vec![
+            reading("funding_gap", 10.0, 52.8, "strain"),
+            reading("gpu_rents", 6.0, 36.0, "pricing"),
+        ]);
+        let mk = |date: &str, strain: f64, pricing: f64| {
+            let mut p = crate::model::TrendPoint {
+                date: date.into(),
+                generated_at: format!("{date}T12:00:00Z"),
+                composite: 43.0,
+                coverage: 1.0,
+                phase: "mid".into(),
+                methodology_version: "3.5".into(),
+                stresses: Default::default(),
+                sub_scores: Default::default(),
+            };
+            p.sub_scores.insert("strain".into(), strain);
+            p.sub_scores.insert("pricing".into(), pricing);
+            p
+        };
+        r.trend.points = vec![mk("2026-12-14", 52.75, 35.77), mk("2026-12-16", 52.81, 39.26)];
+
+        let doc = render(&r);
+        assert!(
+            !doc.contains("no dial history before this run"),
+            "the archive holds two dated dial readings, so the no-history note is FALSE"
+        );
+        assert!(
+            doc.contains("over 2 recorded days"),
+            "the range line must name how many days carry dial readings"
+        );
+        assert!(
+            doc.contains("pricing 35.8–39.3"),
+            "the range must be the archive's actual min/max for the dial"
+        );
+        assert!(
+            doc.contains("strain 52.8 on all 2 days"),
+            "a zero-width range must say it was unchanged rather than print 52.8–52.8 as if it moved"
+        );
+        // And with one day only, the honest note is still the note.
+        r.trend.points.truncate(1);
+        let doc1 = render(&r);
+        assert!(
+            doc1.contains("no dial history before this run"),
+            "a single dated reading is not a range"
         );
     }
 
