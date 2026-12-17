@@ -863,6 +863,19 @@
     "dirty": false
    },
    "is_current": true
+  },
+  {
+   "date": "2026-12-17",
+   "run_id": "b30bab2",
+   "html_sha256": "8e2823e45fe3b8ae6aea5a25a326033f35d5affb00e6fce58a207a4ac5fc6a3d",
+   "html_bytes": 161562,
+   "json_sha256": "0b611c795107d1eeedfef0cc108ceb139b8a348c30c75400253b77442ff54a61",
+   "json_bytes": 255468,
+   "build": {
+    "commit": "b30bab2",
+    "dirty": false
+   },
+   "is_current": true
   }
  ],
  "scratch_copies_seen": 9,
