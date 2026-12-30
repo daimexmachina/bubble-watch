@@ -5,6 +5,7 @@
 //! midpoint, and no silent fallback.
 
 pub mod backtest;
+pub mod attempts;
 /// A content fingerprint of the source tree, computed the SAME WAY at build time and at run
 /// time — the build script bakes one into the binary and `build_id` recomputes it from disk.
 ///

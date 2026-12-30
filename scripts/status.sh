@@ -182,6 +182,24 @@ if [ -f "$newest_html" ]; then
       echo "           (python3 scripts/manifest.py); it is derived, never hand-edited"
       fail
     fi
+
+    # DANGLING ATTEMPTS: a start record with no finalization is a run that died mid-flight. The
+    # archive cannot see this on its own — a killed process writes nothing — which is why the record
+    # exists and why this line reads the attempts directory rather than the artifacts.
+    if [ -d data/history/attempts ]; then
+      dang="$(grep -l '"finalized": false' data/history/attempts/*.json 2>/dev/null | head -5)"
+      if [ -n "$dang" ]; then
+        for f in $dang; do
+          echo "attempt:   $(basename "$f" .json) — start record with NO finalization: that run never"
+          echo "           finished. See data/history/attempts/$(basename "$f")."
+        done
+        fail
+      else
+        echo "attempt:   no dangling start records in data/history/attempts/"
+      fi
+    else
+      echo "attempt:   no attempts directory — nothing records whether a run started"
+    fi
   else
     echo "release:   the manifest carries no release block — nothing pins the pair a verifier read"
     fail

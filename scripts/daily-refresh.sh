@@ -150,13 +150,24 @@ rc=$?
 # and every guard in the repo read green, since a manifest that doesn't know about an artifact
 # doesn't disagree with anything. One writer: `scripts/manifest.py` derives each row's hashes from
 # the bytes on disk. Running it is idempotent; `--check` fails when out/ and the manifest disagree.
-if [ "$rc" -eq 0 ]; then
-  python3 "$REPO/scripts/manifest.py" || {
-    echo "ERROR: the manifest could not be regenerated after a successful publish." >&2
-    rc=1
-  }
-  python3 "$REPO/scripts/manifest.py" --check || rc=1
-fi
+#
+# IT RUNS WHETHER OR NOT THE RUN EXITED 0. The first version was gated on `rc == 0`, and from
+# 2026-12-18 to 2026-12-29 the job exited 6 on a credential refusal (eia-860m) AFTER publishing the
+# pair — so eleven days of artifacts were written and never indexed, and this step quietly never
+# ran. The pair is on disk or it isn't; that is the only condition the manifest cares about.
+python3 "$REPO/scripts/manifest.py" || {
+  echo "ERROR: the manifest could not be regenerated after this run." >&2
+  rc=1
+}
+python3 "$REPO/scripts/manifest.py" --check || rc=1
+
+# AND THE CHECK RUNS ON THE TIMER TOO. status.sh has been right every day for twelve days and
+# nobody read it, because it is a thing a human pastes into a chat. Its exit goes to the journal
+# with the run, where a stale archive, an unindexed artifact or a dangling attempt shows up as a
+# dated line instead of a thing noticed by eye weeks later. It does NOT set the unit's exit code:
+# the ledger can carry an OWED row for an afternoon without the publisher having done anything
+# wrong, and a unit that fails for that teaches people to ignore failed units.
+bash "$REPO/scripts/status.sh" 2>&1 | sed 's/^/[status] /'
 
 # ---------------------------------------------------------------- gap check ----
 #

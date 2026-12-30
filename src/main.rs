@@ -629,6 +629,26 @@ fn run(cli: &Cli) -> Result<(), String> {
             // Generate today's run, then rebuild the whole site so the dashboard reflects it
             // immediately. Recording is now opt-out: a re-render to LOOK at the dashboard is a read,
             // and it must not be able to append to the measurement archive.
+            //
+            // THE START RECORD GOES DOWN BEFORE ANY WORK. A run that is killed mid-fetch leaves
+            // nothing behind, so without this the archive cannot tell "failed" from "never ran" —
+            // which is how 2026-12-17's timeout and 2026-12-21's missing day went unseen.
+            let start_build = bubble_watch::build_info::collect(cache.as_deref());
+            let (attempt_path, abandoned) =
+                match bubble_watch::attempts::begin(history_dir, &start_build.commit, chrono::Utc::now())
+                {
+                    Ok(x) => x,
+                    Err(e) => {
+                        eprintln!("warning: could not write the start record: {e}");
+                        (PathBuf::new(), Vec::new())
+                    }
+                };
+            for d in &abandoned {
+                eprintln!(
+                    "attempt {d}: start record with no finalization — the previous run never finished \
+                     it. Recorded as abandoned by this run (see data/history/attempts/)."
+                );
+            }
             let (r, _) = bubble_watch::pipeline_with_history(
                 &cfg,
                 cli.offline,
@@ -637,6 +657,7 @@ fn run(cli: &Cli) -> Result<(), String> {
                 !*no_record,
             );
             let dir = out.clone().unwrap_or_else(|| PathBuf::from("site"));
+            let mut published: Vec<String> = Vec::new();
             gen_site(&dir, history_dir, &r)?;
 
             // The dated per-run report, from the SAME run that just recorded and rebuilt the site.
@@ -654,6 +675,19 @@ fn run(cli: &Cli) -> Result<(), String> {
                 )?;
                 println!("wrote {}", json_path.display());
                 println!("wrote {}", html_path.display());
+                published.push(json_path.display().to_string());
+                published.push(html_path.display().to_string());
+            }
+
+            // FINALIZE: the attempt becomes a published one only now, after the pair is on disk.
+            if !attempt_path.as_os_str().is_empty() {
+                if let Err(e) = bubble_watch::attempts::finish(
+                    &attempt_path,
+                    &published,
+                    chrono::Utc::now(),
+                ) {
+                    eprintln!("warning: could not finalize the start record: {e}");
+                }
             }
 
             print_human(&r);
