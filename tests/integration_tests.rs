@@ -607,6 +607,47 @@ fn a_weight_named_in_a_channels_own_prose_is_the_weight_it_carries() {
     );
 }
 
+/// A 403 is not a credential fault, and the sentence a person acts on must not say it is.
+///
+/// THE DEFECT THIS GUARDS: the exit message matched `403` and reported "refused for want of a
+/// CREDENTIAL". From 2026-12-18 EIA's edge answered 403 to a PUBLIC .xlsx — no key is sent to that
+/// URL — while the shipped `failures[]` quoted the server: "Access Denied". Twelve days of a
+/// misdiagnosis that pointed at an API key that does not exist.
+#[test]
+fn a_403_is_access_blocked_not_a_credential_fault() {
+    use bubble_watch::model::failure_kind;
+    // The real reasons, verbatim from out/ai-bubble-watch-2026-12-29.json and the live probe.
+    assert_eq!(
+        failure_kind(
+            "no EIA-860M workbook found in the newest 4 months. … request rejected: HTTP 403 — \
+             <HTML><HEAD><TITLE>Access Denied</TITLE>"
+        ),
+        "access-blocked",
+        "a 403 on a public file is the server refusing the REQUEST, not the credentials"
+    );
+    assert_eq!(
+        failure_kind("request rejected: HTTP 401 — {\"detail\":\"Authentication credentials were not provided.\"}"),
+        "credential"
+    );
+    assert_eq!(failure_kind("request rejected: HTTP 429 — too many requests"), "rate-limited");
+    assert_eq!(failure_kind("no EIA-860M workbook found in the newest 4 months."), "unavailable");
+    // And the class that fails the unit is ONLY the credential one: the unit's SuccessExitStatus
+    // lists 7 (published degraded), so a 403 or a 429 does not leave a unit in `failed` state beside
+    // a good artifact — which is what happened every day from 12-18 and made is-failed meaningless.
+    let unit = std::fs::read_to_string("deploy/bubble-watch-refresh.service")
+        .expect("the refresh unit must be in the repo");
+    assert!(
+        unit.lines().any(|l| l.trim() == "SuccessExitStatus=7"),
+        "exit 7 (published degraded) must be a SUCCESS for the unit: the pair is on disk and the \
+         gap is in failures[]. Without this the unit fails daily beside a good artifact."
+    );
+    assert!(
+        !unit.contains("SuccessExitStatus=6"),
+        "exit 6 (credential refusal) must still fail the unit — a missing credential does not clear \
+         by itself"
+    );
+}
+
 #[test]
 fn the_docs_do_not_contradict_the_build() {
     // DOCS THAT STATE NUMBERS DRIFT THE MOMENT THOSE NUMBERS CHANGE, AND NOTHING FAILS WHEN THEY DO.

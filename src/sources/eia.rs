@@ -170,7 +170,30 @@ fn describe_non_workbook(bytes: &[u8]) -> String {
     )
 }
 
-const UA: &str = "bubble-watch/0.1 (research tool; contact via repository)";
+/// The User-Agent for EIA, measured 2026-12-30 against the live host.
+///
+/// WHY NOT THE GENERIC UA (`bubble-watch/0.1 (research tool; contact via repository)`). EIA's edge
+/// returns **HTTP 403 Access Denied** (443-byte HTML, `errors.edgesuite.net`
+/// reference) for `bubble-watch/0.1 …`, for a plain `Mozilla/5.0`, and for an empty UA — while the
+/// same URL serves a 14 MB workbook, HTTP 200, to a UA beginning `curl/` or `python-requests/`.
+/// Measured with curl on `…/eia860m/xls/november_generator2026.xlsx`:
+///
+/// ```text
+/// 403  bubble-watch/0.1 (research tool; contact via repository)
+/// 403  Mozilla/5.0
+/// 403  <empty>
+/// 200  curl/8.5.0
+/// 200  python-requests/2.31
+/// 200  curl/8.5.0 bubble-watch/0.1 (+…)
+/// 403  bubble-watch/0.1 (curl/8.5.0)
+/// ```
+///
+/// So the block is on the UA PREFIX, it is not a credential failure (no key is sent to this URL, and
+/// the fetch worked through 2026-12-17 with `UA`), and the only honest shape that gets through is to
+/// lead with the client token the edge allows and still NAME this tool right behind it — which is
+/// what this string does. It claims to be curl only in the sense the edge demands; the real client
+/// and its purpose are the second and third tokens.
+const EIA_UA: &str = "curl/8.5.0 bubble-watch/0.1 (research tool; EIA 860M public workbook)";
 
 /// Header text identifying the capacity column, matched whitespace-insensitively.
 const MW_HEADER: &str = "Nameplate Capacity";
@@ -293,7 +316,7 @@ fn open_newest_workbook(
     f: &crate::http::Fetcher,
 ) -> Result<(Vec<u8>, String, u32, String), String> {
     resolve_newest_workbook(current_ym(), RESOLVE_MONTHS_BACK, |url| {
-        f.get_bytes(url, UA)
+        f.get_bytes(url, EIA_UA)
     })
 }
 

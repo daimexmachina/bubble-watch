@@ -982,40 +982,86 @@ fn finish_code(r: &bubble_watch::model::Report) {
     if r.coverage < 0.5 {
         std::process::exit(4);
     }
-    // EXIT 6 — A CREDENTIAL-CLASS SOURCE FAILURE.
+
+    // THREE OUTCOMES, NOT TWO — AND THE MESSAGE IS DERIVED FROM `failures[]`, NOT RETYPED.
     //
-    // The coverage floor only fires below 50%, so a source that dies permanently while the rest of the
-    // model is healthy leaves the run at 92% coverage, exit 0 and a unit that says `Finished`. That is
-    // exactly what happened: CourtListener returned `HTTP 401 Authentication credentials were not
-    // provided` on every request from 2026-10-27 to 2026-11-10 — fifteen consecutive days and 5.8% of
-    // the model's weight — while the published reason claimed a rate limit and nobody was told.
+    // THE DEFECT THIS REPLACES. This block matched `403` and reported it as "refused for want of a
+    // CREDENTIAL". From 2026-12-18 to 2026-12-29 the 403 was EIA's edge refusing a PUBLIC .xlsx
+    // (no key is sent to that URL at all — the same fetch worked through 12-17), so the message sent
+    // the next person looking for an API key that does not exist, while `failures[]` in the very
+    // artifact quoted the server's own words saying "Access Denied". That is the failures[]-vs-reason
+    // split one layer down: the taxonomy was a second author of the same event, and it was the one
+    // a person acted on.
     //
-    // 401/403 are not transient. A rate limit clears; a revoked or missing credential does not. So this
-    // fails the unit on the first occurrence rather than after an arbitrary run of days: the report and
-    // the archive row are still written (the run is a real measurement), and systemd marks it failed so
-    // it surfaces instead of accumulating silently.
-    let auth: Vec<&str> = r
+    // AND the other half: exit 6 FAILED the unit for a run that HAD published. So from 12-18 the
+    // unit sat in `failed` state every day beside a perfectly good artifact, `systemctl is-failed`
+    // meant nothing, and the daily red became background noise. A status code that lies is worse
+    // than no status code.
+    //
+    // So: classify each failure from its own recorded reason, quote that reason rather than
+    // paraphrasing it, and use three outcomes —
+    //   exit 0  published clean;
+    //   exit 7  PUBLISHED DEGRADED: the pair is on disk and complete, some sources were not;
+    //           the unit lists 7 in SuccessExitStatus, so it does not fail — the artifact carries
+    //           the loss in its build block and failures[];
+    //   exit 6  a source said 401 / refused credentials. That is an auth fault, it does not clear by
+    //           itself, and it still fails the unit.
+    let classify = |f: &bubble_watch::model::SourceFailure| -> &'static str {
+        bubble_watch::model::failure_kind(&f.reason)
+    };
+    let quote = |f: &bubble_watch::model::SourceFailure| -> String {
+        // The server's own words, on one line, truncated. Whoever reads this should not have to open
+        // the artifact to learn what the server said.
+        let one = f.reason.split_whitespace().collect::<Vec<_>>().join(" ");
+        if one.chars().count() > 160 {
+            format!("{}…", one.chars().take(160).collect::<String>())
+        } else {
+            one
+        }
+    };
+    let auth: Vec<&bubble_watch::model::SourceFailure> = r
         .failures
         .iter()
-        .filter(|f| {
-            let why = f.reason.to_ascii_lowercase();
-            why.contains("401") || why.contains("403") || why.contains("credentials were not provided")
-        })
-        .map(|f| f.source.as_str())
+        .filter(|f| classify(f) == "credential")
         .collect();
     if !auth.is_empty() {
         eprintln!();
         eprintln!(
-            "error: {} source(s) refused this run for want of a CREDENTIAL, not for rate limiting \
-             (exit 6).",
+            "error: {} source(s) refused this run for want of a CREDENTIAL (exit 6).",
             auth.len()
         );
-        eprintln!("       sources: {}", auth.join(", "));
+        for f in &auth {
+            eprintln!("       {} — {}", f.source, quote(f));
+        }
         eprintln!(
             "       The report and the archive row were still written; systemd will mark the unit \
              failed."
         );
         std::process::exit(6);
+    }
+
+    // PUBLISHED BUT DEGRADED — not a failed run. Named rather than silently exited 0, so the
+    // journal says which source was missing and why, and `is-failed` keeps meaning one thing.
+    let degraded: Vec<&bubble_watch::model::SourceFailure> = r
+        .failures
+        .iter()
+        .filter(|f| matches!(classify(f), "rate-limited" | "access-blocked"))
+        .collect();
+    if !degraded.is_empty() {
+        eprintln!();
+        eprintln!(
+            "note: published DEGRADED (exit 7): the pair is on disk; {} source(s) were not \
+             available this run:",
+            degraded.len()
+        );
+        for f in &degraded {
+            eprintln!("       {:<24} {} — {}", f.source, classify(f), quote(f));
+        }
+        eprintln!(
+            "       Exit 7 is listed in SuccessExitStatus, so the unit does not fail: the deliverable \
+             exists and the gap is recorded here and in failures[]."
+        );
+        std::process::exit(7);
     }
 }
 

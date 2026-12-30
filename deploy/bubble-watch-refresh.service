@@ -16,5 +16,11 @@ ExecStart=/usr/bin/env bash /home/daim/workspace/bubble-watch/scripts/daily-refr
 # A live run touches Yahoo, SEC EDGAR and optionally FRED. Give it room without
 # letting it hang forever.
 TimeoutStartSec=900
+# EXIT 7 = PUBLISHED DEGRADED: the pair is on disk and complete, some sources were not available.
+# Without this line the unit sits in `failed` state beside a perfectly good artifact — which is what
+# happened every day from 2026-12-18 to 2026-12-29 while a 403 was reported as a credential fault —
+# and then `systemctl is-failed` stops meaning "nothing was produced", which is the only thing a
+# timer should escalate. Exit 6 (a source refused credentials) still fails the unit on purpose.
+SuccessExitStatus=7
 StandardOutput=journal
 StandardError=journal

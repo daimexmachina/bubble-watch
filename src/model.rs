@@ -482,6 +482,35 @@ pub struct SourceFailure {
     pub reason: String,
 }
 
+/// What a source failure MEANS, derived from the failure's own recorded reason.
+///
+/// ONE AUTHOR OF THE EVENT. Until 2026-12-30 the exit message retyped the meaning from a match on
+/// the reason string inside `main.rs`, and it mapped `403` → "refused for want of a CREDENTIAL".
+/// The 403s that started on 2026-12-18 were EIA's edge blocking a PUBLIC .xlsx (no key is sent to
+/// that URL), so for twelve days the one sentence a person acts on sent them looking for an API key
+/// that does not exist — while `failures[]` in the shipped artifact quoted the server saying
+/// "Access Denied". The classification lives here, next to the record it classifies, and the message
+/// quotes `reason` rather than paraphrasing it.
+///
+/// - `credential`     — 401, or the server saying credentials were not provided. Not transient; it
+///                      does not clear by itself, so it is the one class that fails the unit (exit 6).
+/// - `rate-limited`   — 429. Transient by definition.
+/// - `access-blocked` — 403. The server refused the REQUEST, not the credentials: a moved path, a
+///                      User-Agent the edge dislikes, a geography. Not a key.
+/// - `unavailable`    — anything else (timeouts, parse failures, missing files).
+pub fn failure_kind(reason: &str) -> &'static str {
+    let why = reason.to_ascii_lowercase();
+    if why.contains("401") || why.contains("credentials were not provided") {
+        "credential"
+    } else if why.contains("429") {
+        "rate-limited"
+    } else if why.contains("403") {
+        "access-blocked"
+    } else {
+        "unavailable"
+    }
+}
+
 /// The outcome of evaluating one indicator. Two states only.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "status", rename_all = "snake_case")]
