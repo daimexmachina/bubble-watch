@@ -133,6 +133,12 @@ with the headline at pixel 54,980. The rule was satisfied by a page that did not
 - **Three flatnesses are not one string.** *cadence* (monthly/annual inputs between releases),
   *frozen* (`as_of` pinned), *quiet* (live, unchanged) all render as `59.5–59.5`. Collapsing them is
   the composite's old error in miniature: one number answering three questions.
+- **A dial computed on 2 of 3 channels is a different claim from the same dial on 3.** `buildout`
+  reads 59.545 at 3/3 on 12-17 and 59.800 at 2/3 on 12-18 — a channel dropping out, not a market
+  move. So a range ships with its membership (`buildout 59.8 (2 of 3 channels measured)`), and
+  `stale_kind` carries four values — `cadence`, `frozen`, `quiet`, **`missing`** — because
+  unavailable is not a kind of flatness, it is an absence that makes the dial incomparable.
+  The data already exists: `measured` / `total` / `available_weight` are per dial in the artifact.
 - **Provenance identifies the payload, not the date.** Two artifacts with the same `as_of`
   (`2026-12-11`) and different `retrieved_at` carry different values for the same channel
   (`breadth` value `5.198590992…` vs `5.198590918…`, stress Δ `1.7e-7`). A date is not a
@@ -431,37 +437,39 @@ Phase 1 delivered an instrument that tells the truth about itself: two dials, co
 label, a pinned release. Phase 2 is about what it can see, and the gap is now **chosen** rather than
 blind — which is why two of the three tracks are decisions or research, not code.
 
-### 2A — code, no owner gate (order: the top items decay fastest)
+### 2A — state at 2026-12-30
 
-1. **Manifest generated, not appended** — `out/` held 12-15 and 12-16 with no `artifacts[]` row; the
-   manifest now indexes **89 pairs** with sha256 re-derived from the files (`70e11af`). One writer:
-   the generator derives rows from `out/`, the emit refuses when the derived manifest disagrees with
-   what it published. Two writers would be `failures[]`/`sources[]` with a file in between.
-2. **The binary's own deadline.** The 2026-12-17 13:30 run fired, hung on I/O for 15 minutes at
-   1.3 s CPU with no journal lines, and was SIGTERMed — `TimeoutStartSec=900`. Per-request timeout
-   plus a whole-run deadline **strictly shorter** than the unit's, so the run exits non-zero naming
-   the source that hung. **Invariant, asserted not hoped:** a test parses `deploy/*.service`, reads
-   `TimeoutStartSec`, and asserts the binary deadline is below it — otherwise someone raises one and
-   not the other.
-3. **The run leaves a trace before it does work.** A killed process writes nothing, so the failure was
-   invisible from inside the archive: two unindexed days and one dead run, invisible to every guard
-   because every guard reads artifacts. A start record (commit, cache digest, deadline) written first
-   and finalized on success; a start record with no finalization **is** the failure record.
-4. **`service:` line in `status.sh`** — reports the unit's state, and reports **unavailable**
-   (`not observable from this checkout`), never green, when it cannot run: same treatment as
-   `release: NOT VERIFIABLE`.
-5. **`stale_kind` per channel, then the range line.** 14 of 33 channels — **105.0 of 225 weight
-   (46.7%)** — did not move across the five `runs.jsonl` rows carrying `sub_scores` (verified,
-   12-14 → 12-16). Three flatnesses currently print as one string: *cadence* (`buildout`, 20 weight:
-   monthly/annual inputs between releases, none near an anchor), *frozen* (`frontier_premium`,
-   `foreign_interest`: `as_of` pinned), *quiet* (`inference_demand`, 12 weight: live, flat). Field
-   first, render second.
-6. **The freshness paragraph carries the same tally.** It reports 17.0 / 225 (7.6%) frozen and counts
-   quarterly cadence only — `energisation_delay` is **annual** (`as_of: "2025"`, weight 7) and
-   `datacenter_construction` monthly — while 46.7% is inert in the window the page can show. Two
-   vocabularies for one fact is how a reader takes the small number for the big one.
-7. **Saturation labelling** (`at_ceiling`, 17.0 of 225) — last; honest but static.
-8. **`verified_at` / `recorded_at`**; guard v2 remainder.
+**Landed — the operational trio.**
+
+- **Manifest generated, not appended** (`1f431b6`): the job calls `scripts/manifest.py` and
+  `--check` after `site` **regardless of exit code**. The twelve days of drift had a cause in the
+  job: it gated the generator on `rc == 0`, and 12-18 → 12-29 exited **6** every day on a credential
+  refusal, so the index step never ran. What matters to the index is whether the pair is on disk.
+- **Start record + in-binary deadline** (`f4d1e60`): `data/history/attempts/<date>.json` with
+  `commit`, `started_at`, `deadline_at` (`RUN_DEADLINE_SECS = 780`), `finalized: false`;
+  `begin()` abandons a dangling record from an earlier date, naming who abandoned it. A guard parses
+  `deploy/*.service`, reads `TimeoutStartSec`, and asserts the deadline sits ≥60 s below it.
+- **`status.sh` runs on the timer**, piped into the journal as `[status]` without changing the unit's
+  exit code.
+
+**Next, in order.**
+
+1. **Exit classification derives from `failures[]`.** A 403 on a public EIA `.xlsx` has read "needs a
+   CREDENTIAL" for twelve days while the artifact quotes the server saying `HTTP 403`. One event, two
+   authors; the reclassification is what a person acts on.
+2. **`grid_cancellations`** — HTTP 403 since 12-18, weight 6, static file: moved path or UA.
+3. **`distress_events`** — 429 on courtlistener-insolvency only, sibling endpoint `ok` → rate, not
+   credential; backoff on the second batch.
+4. **Never-started detection** — 12-21 has no artifact and no attempt record; `doctor --days 7`
+   compares the calendar to the archive and the timer reads it.
+5. **`stale_kind` (four values) + dial membership** — 105.0 of 225 weight (46.7%) inert across three
+   reasons; membership data already exists per dial.
+6. **Owner decisions** (2B).
+
+**Rule, from the twelve idle days: a phase is not open until a start order exists**, naming the first
+commit and its owner. §9 was written on 12-17 and nothing moved until 12-30, when the architect ran
+the generator by hand and the author found the gate in his own diff. A phase without a start order is
+a wish list with good minutes.
 
 ### 2B — owner decisions, written as options
 
