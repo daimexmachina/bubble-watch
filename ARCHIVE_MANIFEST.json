@@ -863,6 +863,149 @@
     "dirty": false
    },
    "is_current": true
+  },
+  {
+   "date": "2026-12-18",
+   "run_id": "953748c",
+   "html_sha256": "618a917c3c5d3d0550f4c98273bd90dec497e7e8d2333f1871a8b4204952e195",
+   "html_bytes": 166311,
+   "json_sha256": "ec0ee37dbdc1db5e3d9283121324f9d86edf92453d12561a064cff6bdc09653f",
+   "json_bytes": 261991,
+   "build": {
+    "commit": "953748c",
+    "dirty": false
+   },
+   "is_current": true
+  },
+  {
+   "date": "2026-12-19",
+   "run_id": "953748c",
+   "html_sha256": "c359609cb28ac353e7450bef5f122bf2d861e838891e65f2df6be32ecd7ac0bf",
+   "html_bytes": 167509,
+   "json_sha256": "e612a70ac5823a25f5fb4787a828108f1192b65636f20e1caca9031d44e8fd12",
+   "json_bytes": 262902,
+   "build": {
+    "commit": "953748c",
+    "dirty": false
+   },
+   "is_current": true
+  },
+  {
+   "date": "2026-12-20",
+   "run_id": "953748c",
+   "html_sha256": "2999ccec50888a2c0a29ffef24301dbddb617798ef1b1e13b3bc0e6894089a98",
+   "html_bytes": 165128,
+   "json_sha256": "774cd75e8a76678db2179ce3f62a0b0409d6cf88803ae73d525afda1773d2989",
+   "json_bytes": 260357,
+   "build": {
+    "commit": "953748c",
+    "dirty": false
+   },
+   "is_current": true
+  },
+  {
+   "date": "2026-12-22",
+   "run_id": "953748c",
+   "html_sha256": "0673d53b2a4a268e962be058fdb28c20cd1ac79585249dae3638f287c4c53971",
+   "html_bytes": 169980,
+   "json_sha256": "b5b1a05d45284292303d995bb01c488d27f5fcf4affc1620cd7d35d5d8f4b668",
+   "json_bytes": 265309,
+   "build": {
+    "commit": "953748c",
+    "dirty": false
+   },
+   "is_current": true
+  },
+  {
+   "date": "2026-12-23",
+   "run_id": "953748c",
+   "html_sha256": "91b6c3b1a96af6189a819483c3369d269116d8bec791f2a9c47f23b141c50cf9",
+   "html_bytes": 168987,
+   "json_sha256": "066193871b9908e87c53153f68c70ff3636dfe65e0badadcbe5c3311cbd67081",
+   "json_bytes": 265810,
+   "build": {
+    "commit": "953748c",
+    "dirty": false
+   },
+   "is_current": true
+  },
+  {
+   "date": "2026-12-24",
+   "run_id": "953748c",
+   "html_sha256": "e6dcca7fd35df55037bd46b64f48e57276c32800136b7e0e7bdb91e54f855c3c",
+   "html_bytes": 170519,
+   "json_sha256": "d2cda704b34c3fce3b884d9829ff073d95c95918e2f7cd0d127aa6ec7a115033",
+   "json_bytes": 267709,
+   "build": {
+    "commit": "953748c",
+    "dirty": false
+   },
+   "is_current": true
+  },
+  {
+   "date": "2026-12-25",
+   "run_id": "953748c",
+   "html_sha256": "6e32edc84e05b4e3a647bc610e22b54b29a52813617ae4787547a6b855d8f7e4",
+   "html_bytes": 170773,
+   "json_sha256": "c35d4366c63669e1d74333c5a0e2b1ce8bd6945ec47d6e3514ded4d063ecfc0c",
+   "json_bytes": 268574,
+   "build": {
+    "commit": "953748c",
+    "dirty": false
+   },
+   "is_current": true
+  },
+  {
+   "date": "2026-12-26",
+   "run_id": "953748c",
+   "html_sha256": "0e076878b36a7f5f18d7a08c68faf2e757f82fa8784cf028ffeeb07fb6510c56",
+   "html_bytes": 171251,
+   "json_sha256": "a5d084fb950aec9bae83ff5b6c40c2bc58dde0a50286064c12446e27bb32d372",
+   "json_bytes": 268908,
+   "build": {
+    "commit": "953748c",
+    "dirty": false
+   },
+   "is_current": true
+  },
+  {
+   "date": "2026-12-27",
+   "run_id": "953748c",
+   "html_sha256": "85c3c142cc7ef29268e5225bfa57b867ffa63529838acbdd288c638436b9aee4",
+   "html_bytes": 170353,
+   "json_sha256": "0eca7d082af37901333f5d79fcd539b7ef3c78dbb7e12617c33e0e09cfd3fdfd",
+   "json_bytes": 268307,
+   "build": {
+    "commit": "953748c",
+    "dirty": false
+   },
+   "is_current": true
+  },
+  {
+   "date": "2026-12-28",
+   "run_id": "953748c",
+   "html_sha256": "f8db049828e76087360dbecc2fbe47820ab706e895ffa92cf95126c0d827f3b3",
+   "html_bytes": 169094,
+   "json_sha256": "af0608940abfe9ae7b711c5cfc1fd4e75d55db2e4dfc67d72b52b01b1d22637c",
+   "json_bytes": 268334,
+   "build": {
+    "commit": "953748c",
+    "dirty": false
+   },
+   "is_current": true
+  },
+  {
+   "date": "2026-12-29",
+   "run_id": "953748c",
+   "html_sha256": "c96ff73a1d8a41c4df34c8685383c8ca443f85df2d2afe4896d5a8607c4aaba9",
+   "html_bytes": 170051,
+   "json_sha256": "149f41b45e9d7a381a95657d83d1505c5d2990d46e57d056d7da1a5701311059",
+   "json_bytes": 270332,
+   "build": {
+    "commit": "953748c",
+    "dirty": false
+   },
+   "is_current": true
   }
  ],
  "scratch_copies_seen": 9,
